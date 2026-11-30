@@ -296,9 +296,16 @@
 			const dist = Math.sqrt((endPtScreenX - startPtScreenX) * (endPtScreenX - startPtScreenX) + (endPtScreenY - startPtScreenY) * (endPtScreenY - startPtScreenY))
 
 			let shouldClose = dist < hitRadius.value
+			// Fix: compare the actual snapped virtual position to points[0] instead of guide.refPtX/Y.
+			// guide.refPtX/Y only reflects the first vertex that triggered axis-snapping, NOT the
+			// snapped endpoint itself — causing false closure when the X axis aligns with the start
+			// point while Y aligns with a different vertex (producing a crosshair on the start point).
 			if (!shouldClose && snappedGuide.value != null) {
-				const guide = snappedGuide.value!
-				if (Math.abs(guide.refPtX - startPtScreenX) < 1.0 && Math.abs(guide.refPtY - startPtScreenY) < 1.0) {
+				const snapDistVirtual = Math.sqrt(
+					(endPtVirtual.x - startPtVirtual.x) * (endPtVirtual.x - startPtVirtual.x) +
+					(endPtVirtual.y - startPtVirtual.y) * (endPtVirtual.y - startPtVirtual.y)
+				)
+				if (snapDistVirtual * vp.zoom < hitRadius.value) {
 					shouldClose = true
 				}
 			}
