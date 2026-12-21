@@ -62,7 +62,7 @@
 <script setup lang="uts">
 	import { ref, computed, watch, PropType } from 'vue'
 	import { Record } from '../../utils/types'
-	import { Point, calculatePolygonArea } from '../../utils/canvasUtils'
+	import { Point, calculatePolygonArea, drawAreaText } from '../../utils/canvasUtils'
 	import { Viewport, SnappedGuide, getFreeViewport, snapFreePoint, drawSegmentLabel, isDoubleTap } from '../../utils/freeCanvasUtils'
 	import BaseShapeCanvas from './base-shape-canvas.uvue'
 
@@ -578,7 +578,12 @@
 			}
 		}
 
-		// 2. Draw vertices circles
+		// 2. Draw area text after the shape is closed
+		if (isClosed.value) {
+			drawAreaText(ctx, calculateArea(), width, height)
+		}
+
+		// 3. Draw vertices circles
 		if (!isExporting.value) {
 			for (let i = 0; i < points.value.length; i++) {
 				const pt = points.value[i]
