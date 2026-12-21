@@ -52,16 +52,11 @@
 		currentWidth.value = width
 		currentHeight.value = height
 
-		ctx.clearRect(0, 0, width, height)
 		const vertices = roomVertices.value
 		if (vertices.length < 3) return
 
 		// 1. 绘制房间背景与描边
 		drawRoomOutline(ctx, vertices)
-
-		// 3. 绘制标注文本
-		ctx.fillStyle = COLOR_TEXT
-		ctx.font = 'bold 12px sans-serif'
 
 		const rw = props.params['rectW'] as number
 		const rh = props.params['rectH'] as number
@@ -69,6 +64,10 @@
 		const sh = rh * canvasScale.value
 		const x0 = (width - sw) / 2
 		const y0 = (height - sh) / 2
+
+		// 3. 绘制标注文本
+		ctx.fillStyle = COLOR_TEXT
+		ctx.font = 'bold 12px sans-serif'
 
 		// 长度标注
 		ctx.fillText(`${rw}m`, width / 2 - 10, y0 - 15)
@@ -80,8 +79,11 @@
 		ctx.fillText(`${rh}m`, -10, 0)
 		ctx.restore()
 
-		// 面积数据标注
+		ctx.save()
+		const dpr = uni.getWindowInfo().pixelRatio
+		ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 		drawAreaText(ctx, calculatedAreaValue.value, width, height)
+		ctx.restore()
 	}
 
 	watch([() => props.params, () => props.cabinetStyle], () => {

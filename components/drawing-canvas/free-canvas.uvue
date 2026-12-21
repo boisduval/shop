@@ -16,12 +16,14 @@
 				:cabinet-style="cabinetStyle"
 				:zoom="currentViewport.zoom"
 				:free-viewport="true"
+				:viewport-gesture-blocked="!isClosed"
 				:pan-x="currentViewport.panX"
 				:pan-y="currentViewport.panY"
 				@selection-change="onSelectionChange"
 				@canvas-touchstart="onTouchStart"
 				@canvas-touchmove="onTouchMove"
 				@canvas-touchend="onTouchEnd"
+				@viewport-change="onViewportChange"
 			></base-shape-canvas>
 		</view>
 
@@ -63,7 +65,7 @@
 	import { ref, computed, watch, PropType } from 'vue'
 	import { Record } from '../../utils/types'
 	import { Point, calculatePolygonArea, drawAreaText } from '../../utils/canvasUtils'
-	import { Viewport, SnappedGuide, getFreeViewport, snapFreePoint, drawSegmentLabel, isDoubleTap } from '../../utils/freeCanvasUtils'
+	import { Viewport, SnappedGuide, getFreeViewport, fitViewportToPoints, snapFreePoint, drawSegmentLabel, isDoubleTap } from '../../utils/freeCanvasUtils'
 	import BaseShapeCanvas from './base-shape-canvas.uvue'
 
 	const props = defineProps({
@@ -106,6 +108,14 @@
 	// Step 2: Vertex Dragging after Closure States
 	const isDraggingVertex = ref(false)
 	const draggedVertexIndex = ref(-1)
+	const isPanningViewport = ref(false)
+	const isPinchingViewport = ref(false)
+	const viewportStartX = ref(0.0)
+	const viewportStartY = ref(0.0)
+	const viewportStartPanX = ref(0.0)
+	const viewportStartPanY = ref(0.0)
+	const viewportStartZoom = ref(1.0)
+	const viewportStartDistance = ref(0.0)
 
 	// Canvas dimensions (updated reactively in drawFree)
 	const canvasWidth = ref(300.0)
@@ -118,12 +128,20 @@
 
 	// Bounding Box, Zoom & Pan calculations
 	const getViewport = () : Viewport => {
+		if (isClosed.value && focusedViewport.value != null) return focusedViewport.value!
 		return getFreeViewport(points.value, isDrawingNew.value, tempEndPoint.value, canvasWidth.value, canvasHeight.value)
 	}
 
+	const focusedViewport = ref<Viewport | null>(null)
 	const currentViewport = computed(() : Viewport => {
+		if (isClosed.value && focusedViewport.value != null) return focusedViewport.value!
 		return getViewport()
 	})
+
+	const onViewportChange = (viewport: Viewport) => {
+		focusedViewport.value = viewport
+		redraw()
+	}
 
 	// Status tip text helper
 	const statusTipText = computed(() : string => {
@@ -158,7 +176,47 @@
 	}
 
 	// Handlers
+	const touchDistance = (e: TouchEvent) : number => {
+		if (e.touches.length < 2) return 0.0
+		const dx = e.touches[0].x - e.touches[1].x
+		const dy = e.touches[0].y - e.touches[1].y
+		return Math.sqrt(dx * dx + dy * dy)
+	}
+
 	const onTouchStart = (e : TouchEvent) => {
+		if (isClosed.value && e.touches.length >= 2) {
+			isPinchingViewport.value = true
+			isPanningViewport.value = false
+			viewportStartDistance.value = touchDistance(e)
+			viewportStartZoom.value = currentViewport.value.zoom
+			viewportStartPanX.value = currentViewport.value.panX
+			viewportStartPanY.value = currentViewport.value.panY
+			return
+		}
+		if (isClosed.value && e.touches.length === 1) {
+			const touchX = e.touches[0].x
+			const touchY = e.touches[0].y
+			let hitVertex = false
+			for (let i = 0; i < points.value.length; i++) {
+				const point = points.value[i]
+				const screenX = point.x * currentViewport.value.zoom + currentViewport.value.panX
+				const screenY = point.y * currentViewport.value.zoom + currentViewport.value.panY
+				const dx = touchX - screenX
+				const dy = touchY - screenY
+				if (dx * dx + dy * dy < hitRadius.value * hitRadius.value) {
+					hitVertex = true
+					break
+				}
+			}
+			if (!hitVertex) {
+				isPanningViewport.value = true
+				viewportStartX.value = touchX
+				viewportStartY.value = touchY
+				viewportStartPanX.value = currentViewport.value.panX
+				viewportStartPanY.value = currentViewport.value.panY
+				return
+			}
+		}
 		if (e.touches.length === 0) return
 		const touch = e.touches[0]
 		const tx = touch.x
@@ -209,6 +267,36 @@
 	}
 
 	const onTouchMove = (e : TouchEvent) => {
+		if (isClosed.value && isPinchingViewport.value && e.touches.length === 1) {
+			isPinchingViewport.value = false
+			isPanningViewport.value = true
+			viewportStartX.value = e.touches[0].x
+			viewportStartY.value = e.touches[0].y
+			viewportStartPanX.value = currentViewport.value.panX
+			viewportStartPanY.value = currentViewport.value.panY
+		}
+		if (isClosed.value && isPinchingViewport.value && e.touches.length >= 2) {
+			const distance = touchDistance(e)
+			if (viewportStartDistance.value > 0.0) {
+				const centerX = (e.touches[0].x + e.touches[1].x) / 2.0
+				const centerY = (e.touches[0].y + e.touches[1].y) / 2.0
+				const nextZoom = Math.max(0.25, Math.min(4.0, viewportStartZoom.value * distance / viewportStartDistance.value))
+				const startX = (centerX - viewportStartPanX.value) / viewportStartZoom.value
+				const startY = (centerY - viewportStartPanY.value) / viewportStartZoom.value
+				focusedViewport.value = { zoom: nextZoom, panX: centerX - startX * nextZoom, panY: centerY - startY * nextZoom } as Viewport
+				redraw()
+			}
+			return
+		}
+		if (isClosed.value && isPanningViewport.value && e.touches.length === 1) {
+			focusedViewport.value = {
+				zoom: currentViewport.value.zoom,
+				panX: viewportStartPanX.value + e.touches[0].x - viewportStartX.value,
+				panY: viewportStartPanY.value + e.touches[0].y - viewportStartY.value
+			} as Viewport
+			redraw()
+			return
+		}
 		if (e.touches.length === 0) return
 		const touch = e.touches[0]
 		const tx = touch.x
@@ -231,6 +319,12 @@
 	}
 
 	const onTouchEnd = (e : TouchEvent) => {
+		const wasViewportGesture = isPanningViewport.value || isPinchingViewport.value
+		if (e.touches.length === 0) {
+			isPanningViewport.value = false
+			isPinchingViewport.value = false
+		}
+		if (wasViewportGesture) return
 		const touchList = e.changedTouches
 		if (isClosed.value) {
 			if (isDraggingVertex.value) {
@@ -336,6 +430,7 @@
 			if (shouldClose && points.value.length >= 3) {
 				isClosed.value = true
 				tempEndPoint.value = null
+				focusedViewport.value = fitViewportToPoints(points.value, canvasWidth.value, canvasHeight.value, 40.0)
 				emit('update:area', Math.round(calculateArea() * 100) / 100)
 			} else {
 				points.value.push(endPtVirtual)
@@ -394,6 +489,7 @@
 	const closeShape = () => {
 		if (points.value.length < 3) return
 		isClosed.value = true
+		focusedViewport.value = fitViewportToPoints(points.value, canvasWidth.value, canvasHeight.value, 40.0)
 		tempEndPoint.value = null
 		snappedGuide.value = null
 		emit('update:area', Math.round(calculateArea() * 100) / 100)
@@ -407,6 +503,7 @@
 		
 		if (isClosed.value) {
 			isClosed.value = false
+			focusedViewport.value = null
 			redraw()
 			return
 		}
@@ -420,6 +517,7 @@
 	const clear = () => {
 		points.value = []
 		isClosed.value = false
+		focusedViewport.value = null
 		isDrawingNew.value = false
 		isDraggingVertex.value = false
 		draggedVertexIndex.value = -1
@@ -441,10 +539,6 @@
 		canvasWidth.value = width
 		canvasHeight.value = height
 
-		ctx.clearRect(0, 0, width, height)
-
-		const vp = getViewport()
-
 		if (points.value.length === 0) return
 
 		// 1. Draw polygon (Fill and walls)
@@ -453,9 +547,9 @@
 			// Closed room fill
 			ctx.fillStyle = '#EAEAEA'
 			ctx.beginPath()
-			ctx.moveTo(points.value[0].x * vp.zoom + vp.panX, points.value[0].y * vp.zoom + vp.panY)
+			ctx.moveTo(points.value[0].x, points.value[0].y)
 			for (let i = 1; i < points.value.length; i++) {
-				ctx.lineTo(points.value[i].x * vp.zoom + vp.panX, points.value[i].y * vp.zoom + vp.panY)
+				ctx.lineTo(points.value[i].x, points.value[i].y)
 			}
 			ctx.closePath()
 			ctx.fill()
@@ -466,9 +560,9 @@
 			ctx.lineJoin = 'round'
 			ctx.lineCap = 'round'
 			ctx.beginPath()
-			ctx.moveTo(points.value[0].x * vp.zoom + vp.panX, points.value[0].y * vp.zoom + vp.panY)
+			ctx.moveTo(points.value[0].x, points.value[0].y)
 			for (let i = 1; i < points.value.length; i++) {
-				ctx.lineTo(points.value[i].x * vp.zoom + vp.panX, points.value[i].y * vp.zoom + vp.panY)
+				ctx.lineTo(points.value[i].x, points.value[i].y)
 			}
 			ctx.closePath()
 			ctx.stroke()
@@ -477,9 +571,9 @@
 			ctx.strokeStyle = '#3B66F5'
 			ctx.lineWidth = 2.0
 			ctx.beginPath()
-			ctx.moveTo(points.value[0].x * vp.zoom + vp.panX, points.value[0].y * vp.zoom + vp.panY)
+			ctx.moveTo(points.value[0].x, points.value[0].y)
 			for (let i = 1; i < points.value.length; i++) {
-				ctx.lineTo(points.value[i].x * vp.zoom + vp.panX, points.value[i].y * vp.zoom + vp.panY)
+				ctx.lineTo(points.value[i].x, points.value[i].y)
 			}
 			ctx.stroke()
 		}
@@ -493,13 +587,15 @@
 			ctx.setLineDash([6, 4])
 			ctx.beginPath()
 			const lastPt = points.value[points.value.length - 1]
-			ctx.moveTo(lastPt.x * vp.zoom + vp.panX, lastPt.y * vp.zoom + vp.panY)
-			ctx.lineTo(tempEndPoint.value!.x * vp.zoom + vp.panX, tempEndPoint.value!.y * vp.zoom + vp.panY)
+			ctx.moveTo(lastPt.x, lastPt.y)
+			ctx.lineTo(tempEndPoint.value!.x, tempEndPoint.value!.y)
 			ctx.stroke()
 			ctx.setLineDash([])
 			ctx.restore()
 		}
 
+		ctx.save()
+		ctx.setTransform(uni.getWindowInfo().pixelRatio, 0, 0, uni.getWindowInfo().pixelRatio, 0, 0)
 		// 3. Draw alignment guidelines
 		if (isSnapEnabled.value && snappedGuide.value != null) {
 			const guide = snappedGuide.value!
@@ -531,92 +627,60 @@
 			ctx.stroke()
 			ctx.restore()
 		}
+		ctx.restore()
 	}
 
 	// 2D Annotations Rendering Function (Runs last to have highest z-index)
 	const drawFreeLabels = (ctx : CanvasRenderingContext2D, width : number, height : number) => {
 		if (points.value.length === 0) return
-
 		const vp = getViewport()
-
-		// 1. Draw segment length labels
 		const n = points.value.length
-		if (n > 0) {
-			const limit = isClosed.value ? n : n - 1
-			for (let i = 0; i < limit; i++) {
-				const p1 = points.value[i]
-				const p2 = points.value[(i + 1) % n]
-				const p1ScreenX = p1.x * vp.zoom + vp.panX
-				const p1ScreenY = p1.y * vp.zoom + vp.panY
-				const p2ScreenX = p2.x * vp.zoom + vp.panX
-				const p2ScreenY = p2.y * vp.zoom + vp.panY
-				
-				const midX = (p1ScreenX + p2ScreenX) / 2
-				const midY = (p1ScreenY + p2ScreenY) / 2
-				
-				const distVirtual = Math.sqrt((p2.x - p1.x) * (p2.x - p1.x) + (p2.y - p1.y) * (p2.y - p1.y))
-				const lengthMeters = distVirtual / SCALE
-				drawSegmentLabel(ctx, `${lengthMeters.toFixed(2)}m`, midX, midY)
-			}
+		const limit = isClosed.value ? n : n - 1
 
-			// Length of the active guide line
-			if (isDrawingNew.value && tempEndPoint.value != null) {
-				const lastPt = points.value[n - 1]
-				const cur = tempEndPoint.value!
-				
-				const lastScreenX = lastPt.x * vp.zoom + vp.panX
-				const lastScreenY = lastPt.y * vp.zoom + vp.panY
-				const curScreenX = cur.x * vp.zoom + vp.panX
-				const curScreenY = cur.y * vp.zoom + vp.panY
-				
-				const midX = (lastScreenX + curScreenX) / 2
-				const midY = (lastScreenY + curScreenY) / 2
-				
-				const distVirtual = Math.sqrt((cur.x - lastPt.x) * (cur.x - lastPt.x) + (cur.y - lastPt.y) * (cur.y - lastPt.y))
-				const lengthMeters = distVirtual / SCALE
-				drawSegmentLabel(ctx, `${lengthMeters.toFixed(2)}m`, midX, midY)
-			}
+		ctx.save()
+		for (let i = 0; i < limit; i++) {
+			const p1 = points.value[i]
+			const p2 = points.value[(i + 1) % n]
+			const midX = (p1.x + p2.x) / 2
+			const midY = (p1.y + p2.y) / 2
+			const distance = Math.sqrt((p2.x - p1.x) * (p2.x - p1.x) + (p2.y - p1.y) * (p2.y - p1.y))
+			drawSegmentLabel(ctx, `${(distance / SCALE).toFixed(2)}m`, midX, midY)
 		}
-
-		// 2. Draw area text after the shape is closed
-		if (isClosed.value) {
-			drawAreaText(ctx, calculateArea(), width, height)
+		if (isDrawingNew.value && tempEndPoint.value != null) {
+			const lastPt = points.value[n - 1]
+			const cur = tempEndPoint.value!
+			const midX = (lastPt.x + cur.x) / 2
+			const midY = (lastPt.y + cur.y) / 2
+			const distance = Math.sqrt((cur.x - lastPt.x) * (cur.x - lastPt.x) + (cur.y - lastPt.y) * (cur.y - lastPt.y))
+			drawSegmentLabel(ctx, `${(distance / SCALE).toFixed(2)}m`, midX, midY)
 		}
-
-		// 3. Draw vertices circles
 		if (!isExporting.value) {
-			for (let i = 0; i < points.value.length; i++) {
+			for (let i = 0; i < n; i++) {
 				const pt = points.value[i]
-				const px = pt.x * vp.zoom + vp.panX
-				const py = pt.y * vp.zoom + vp.panY
-
-				ctx.save()
-				
-				// Highlight / blue halo when dragging vertex
+				ctx.beginPath()
 				if (isClosed.value && i === draggedVertexIndex.value) {
-					ctx.beginPath()
-					ctx.arc(px, py, 10, 0, Math.PI * 2)
+					ctx.arc(pt.x, pt.y, 10 / vp.zoom, 0, Math.PI * 2)
 					ctx.fillStyle = 'rgba(59, 102, 245, 0.3)'
 					ctx.fill()
 				}
-
 				ctx.beginPath()
-				if (!isClosed.value && i === 0 && points.value.length >= 3) {
-					// Start vertex highlighted red, radius 8px
-					ctx.arc(px, py, 8, 0, Math.PI * 2)
-					ctx.fillStyle = '#ef4444'
-				} else {
-					// Normal blue vertex, radius 4px
-					ctx.arc(px, py, 4, 0, Math.PI * 2)
-					ctx.fillStyle = '#3B66F5'
-				}
+				const isStartVertex = !isClosed.value && i === 0 && n >= 3
+				ctx.arc(pt.x, pt.y, (isStartVertex ? 8 : 4) / vp.zoom, 0, Math.PI * 2)
+				ctx.fillStyle = isStartVertex ? '#ef4444' : '#3B66F5'
 				ctx.fill()
-
 				ctx.strokeStyle = '#ffffff'
-				ctx.lineWidth = 1.5
+				ctx.lineWidth = 1.5 / vp.zoom
 				ctx.stroke()
-				ctx.restore()
 			}
+		}
+		ctx.restore()
+
+		if (isClosed.value) {
+			ctx.save()
+			const dpr = uni.getWindowInfo().pixelRatio
+			ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+			drawAreaText(ctx, calculateArea(), width, height)
+			ctx.restore()
 		}
 	}
 

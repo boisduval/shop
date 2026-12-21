@@ -3,13 +3,24 @@
 		<view class="canvas-container">
 			<canvas :id="canvasId" :canvas-id="canvasId" class="canvas" @touchstart="onTouchStart" @touchmove="onTouchMove"
 				@touchend="onTouchEnd" :disable-scroll="true"></canvas>
+			<view class="focus-button" @tap="focusContent">
+				<view class="focus-crosshair">
+					<view class="focus-ring"></view>
+					<view class="focus-center"></view>
+					<view class="focus-tick focus-tick-top"></view>
+					<view class="focus-tick focus-tick-right"></view>
+					<view class="focus-tick focus-tick-bottom"></view>
+					<view class="focus-tick focus-tick-left"></view>
+				</view>
+			</view>
 		</view>
 	</view>
 </template>
 
 <script setup lang="uts">
-	import { ref, watch, PropType, getCurrentInstance, onMounted } from 'vue'
+	import { ref, watch, nextTick, PropType, getCurrentInstance, onMounted } from 'vue'
 	import { Point, generateWallSegments, snapDoorToWall, drawDoor, drawCabinet, drawLegends, COLOR_CABINET, COLOR_WAREHOUSE, COLOR_NON_OPERATING_FILL, COLOR_NON_OPERATING_STROKE } from '../../utils/canvasUtils'
+	import { fitViewportToPoints } from '../../utils/freeCanvasUtils'
 	import { getDoorRotationHandlePos, calculateDoorScaleAndPos, calculateCabinetScaleAndPos } from '../../utils/controlUtils'
 
 	export interface Door {
@@ -70,10 +81,14 @@
 		freeViewport: {
 			type: Boolean,
 			default: false
+		},
+		viewportGestureBlocked: {
+			type: Boolean,
+			default: false
 		}
 	})
 
-	const emit = defineEmits(['canvas-touchstart', 'canvas-touchmove', 'canvas-touchend', 'selection-change'])
+	const emit = defineEmits(['canvas-touchstart', 'canvas-touchmove', 'canvas-touchend', 'selection-change', 'viewport-change', 'focus-content'])
 	const emitSelectionChange = () => emit('selection-change', activeObjectType.value !== 'none')
 
 	const dpr = uni.getWindowInfo().pixelRatio
@@ -143,11 +158,19 @@
 	const draggedDoorEnd = ref(0)
 
 	const instance = getCurrentInstance()!.proxy
-	const viewZoom = () : number => props.freeViewport ? props.zoom : 1.0
-	const viewPanX = () : number => props.freeViewport ? props.panX : 0.0
-	const viewPanY = () : number => props.freeViewport ? props.panY : 0.0
-	const toCanvasX = (x : number) : number => x * viewZoom() + viewPanX()
-	const toCanvasY = (y : number) : number => y * viewZoom() + viewPanY()
+	const viewportZoom = ref(1.0)
+	const viewportPanX = ref(0.0)
+	const viewportPanY = ref(0.0)
+	const gestureMode = ref('none')
+	const gestureStartX = ref(0.0)
+	const gestureStartY = ref(0.0)
+	const gestureStartZoom = ref(1.0)
+	const gestureStartPanX = ref(0.0)
+	const gestureStartPanY = ref(0.0)
+	const gestureStartDistance = ref(0.0)
+	const viewZoom = () : number => props.freeViewport ? props.zoom : viewportZoom.value
+	const viewPanX = () : number => props.freeViewport ? props.panX : viewportPanX.value
+	const viewPanY = () : number => props.freeViewport ? props.panY : viewportPanY.value
 	const toObjectX = (x : number) : number => (x - viewPanX()) / viewZoom()
 	const toObjectY = (y : number) : number => (y - viewPanY()) / viewZoom()
 
@@ -160,19 +183,21 @@
 				const canvas = canvasCtx!.canvas
 				canvas.width = canvas.offsetWidth * dpr
 				canvas.height = canvas.offsetHeight * dpr
-				canvasWidth.value = canvas.width
-				canvasHeight.value = canvas.height
+				canvasWidth.value = canvas.offsetWidth
+				canvasHeight.value = canvas.offsetHeight
 				canvasCtx!.scale(dpr, dpr)
-				if (props.vertices.length >= 3 && doors.value.length === 0 && !isDoorDeletedByUser.value) {
-					initFirstDoor()
-				}
-				if (!isCabinetInitialized.value) {
-					initCabinet()
-				}
-				if (!isWarehouseInitialized.value) {
-					initWarehouse()
-				}
-				draw()
+				nextTick(() => {
+						if (props.vertices.length >= 3 && doors.value.length === 0 && !isDoorDeletedByUser.value) {
+							initFirstDoor()
+						}
+						if (!isCabinetInitialized.value) {
+							initCabinet()
+						}
+						if (!isWarehouseInitialized.value) {
+							initWarehouse()
+						}
+						draw()
+					})
 			}
 		})
 	}
@@ -320,6 +345,10 @@
 		const ctx = canvasCtx
 		if (ctx == null) return
 		const canvas = ctx.canvas
+		ctx.clearRect(0, 0, canvas.offsetWidth, canvas.offsetHeight)
+		ctx.save()
+		ctx.translate(viewPanX(), viewPanY())
+		ctx.scale(viewZoom(), viewZoom())
 		// 传递 css 逻辑宽高，而不是乘以 dpr 后的物理像素宽高
 		props.drawFn(ctx, canvas.offsetWidth, canvas.offsetHeight)
 
@@ -327,12 +356,12 @@
 			if (isCabinetInitialized.value) {
 				drawCabinet(
 					ctx,
-					toCanvasX(cabinetX.value),
-					toCanvasY(cabinetY.value),
+					cabinetX.value,
+					cabinetY.value,
 					cabinetAngle.value,
 					props.cabinetStyle,
 					COLOR_CABINET,
-					cabinetScale.value * viewZoom(),
+					cabinetScale.value,
 					activeObjectType.value === 'cabinet'
 				)
 			}
@@ -340,12 +369,12 @@
 			if (isWarehouseInitialized.value) {
 				drawCabinet(
 					ctx,
-					toCanvasX(warehouseX.value),
-					toCanvasY(warehouseY.value),
+					warehouseX.value,
+					warehouseY.value,
 					warehouseAngle.value,
 					'default',
 					COLOR_WAREHOUSE,
-					warehouseScale.value * viewZoom(),
+					warehouseScale.value,
 					activeObjectType.value === 'warehouse',
 					'仓库'
 				)
@@ -354,22 +383,22 @@
 			if (isShelfInitialized.value) {
 				drawCabinet(
 					ctx,
-					toCanvasX(shelfX.value),
-					toCanvasY(shelfY.value),
+					shelfX.value,
+					shelfY.value,
 					shelfAngle.value,
 					'default',
 					'#6BAF92',
-					shelfScale.value * viewZoom(),
+					shelfScale.value,
 					activeObjectType.value === 'shelf',
 					'货架'
 				)
 			}
 
 			if (isNonOperatingInitialized.value) {
-				const nx = toCanvasX(nonOperatingX.value)
-				const ny = toCanvasY(nonOperatingY.value)
-				const nw = nonOperatingWidth.value * viewZoom()
-				const nh = nonOperatingHeight.value * viewZoom()
+				const nx = nonOperatingX.value
+				const ny = nonOperatingY.value
+				const nw = nonOperatingWidth.value
+				const nh = nonOperatingHeight.value
 				ctx.save()
 				ctx.fillStyle = COLOR_NON_OPERATING_FILL
 				ctx.strokeStyle = COLOR_NON_OPERATING_STROKE
@@ -401,10 +430,10 @@
 				const door = doors.value[i]
 				drawDoor(
 					ctx,
-					toCanvasX(door.x),
-					toCanvasY(door.y),
+					door.x,
+					door.y,
 					door.angle,
-					door.width * viewZoom(),
+					door.width,
 					door.thickness,
 					isDragging.value && activeDoorIndex.value === i,
 					isRotating.value && activeDoorIndex.value === i,
@@ -412,16 +441,72 @@
 				)
 			}
 
-			drawLegends(ctx, canvas.offsetWidth, canvas.offsetHeight)
 		}
 
 		if (props.drawLabelsFn != null) {
 			props.drawLabelsFn!(ctx, canvas.offsetWidth, canvas.offsetHeight)
 		}
+		ctx.restore()
+		if (!props.freeViewport && props.isClosed) drawLegends(ctx, canvas.offsetWidth, canvas.offsetHeight)
+	}
+
+	const getFocusPoints = () : Point[] => {
+		const result : Point[] = []
+		for (let i = 0; i < props.vertices.length; i++) result.push(props.vertices[i])
+		const addRect = (x: number, y: number, width: number, height: number) => {
+			result.push({ x: x - width / 2.0, y: y - height / 2.0 } as Point)
+			result.push({ x: x + width / 2.0, y: y + height / 2.0 } as Point)
+		}
+		for (let i = 0; i < doors.value.length; i++) addRect(doors.value[i].x, doors.value[i].y, doors.value[i].width + 20.0, doors.value[i].width + 20.0)
+		if (isCabinetInitialized.value) addRect(cabinetX.value, cabinetY.value, 70.0 * cabinetScale.value, 70.0 * cabinetScale.value)
+		if (isWarehouseInitialized.value) addRect(warehouseX.value, warehouseY.value, 55.0 * warehouseScale.value, 55.0 * warehouseScale.value)
+		if (isShelfInitialized.value) addRect(shelfX.value, shelfY.value, 65.0 * shelfScale.value, 65.0 * shelfScale.value)
+		if (isNonOperatingInitialized.value) {
+			result.push({ x: nonOperatingX.value, y: nonOperatingY.value } as Point)
+			result.push({ x: nonOperatingX.value + nonOperatingWidth.value, y: nonOperatingY.value + nonOperatingHeight.value } as Point)
+		}
+		return result
+	}
+
+	const focusContent = () => {
+		if (props.freeViewport) {
+			emit('viewport-change', fitViewportToPoints(getFocusPoints(), canvasWidth.value, canvasHeight.value, 56.0))
+			return
+		}
+		const focused = fitViewportToPoints(getFocusPoints(), canvasWidth.value, canvasHeight.value, 56.0)
+		viewportZoom.value = focused.zoom
+		viewportPanX.value = focused.panX
+		viewportPanY.value = focused.panY
+		draw()
+	}
+
+	const distanceBetweenTouches = (touches: TouchList) : number => {
+		if (touches.length < 2) return 0.0
+		const dx = touches[0].x - touches[1].x
+		const dy = touches[0].y - touches[1].y
+		return Math.sqrt(dx * dx + dy * dy)
 	}
 
 	const onTouchStart = (e : TouchEvent) => {
 		emit('canvas-touchstart', e)
+		if (props.freeViewport) return
+		if (!props.viewportGestureBlocked) {
+			if (e.touches.length >= 2) {
+				gestureMode.value = 'pinch'
+				gestureStartDistance.value = distanceBetweenTouches(e.touches)
+				gestureStartZoom.value = viewZoom()
+				gestureStartPanX.value = viewPanX()
+				gestureStartPanY.value = viewPanY()
+				return
+			}
+			if (e.touches.length === 1) {
+				gestureMode.value = 'pending'
+				gestureStartX.value = e.touches[0].x
+				gestureStartY.value = e.touches[0].y
+				gestureStartPanX.value = viewPanX()
+				gestureStartPanY.value = viewPanY()
+			}
+		}
 		if (!props.isClosed) return
 		if (e.touches.length === 0) return
 		const touch = e.touches[0]
@@ -604,10 +689,46 @@
 			activeDoorIndex.value = -1
 			draw()
 		}
+		if (gestureMode.value === 'pending') gestureMode.value = 'pan'
 	}
 
 	const onTouchMove = (e : TouchEvent) => {
 		emit('canvas-touchmove', e)
+		if (!props.viewportGestureBlocked && !props.freeViewport) {
+			if (gestureMode.value === 'pending' && !isDragging.value && !isRotating.value && !isScalingDoor.value && !isDraggingCabinet.value && !isRotatingCabinet.value && !isScalingCabinet.value && !isDraggingWarehouse.value && !isRotatingWarehouse.value && !isScalingWarehouse.value && !isDraggingShelf.value && !isRotatingShelf.value && !isScalingShelf.value && !isDraggingNonOperating.value && !isScalingNonOperating.value) {
+				const dx = e.touches[0].x - gestureStartX.value
+				const dy = e.touches[0].y - gestureStartY.value
+				if (dx * dx + dy * dy > 25.0) gestureMode.value = 'pan'
+			}
+			if (e.touches.length >= 2) {
+				if (gestureMode.value !== 'pinch') {
+					gestureMode.value = 'pinch'
+					gestureStartDistance.value = distanceBetweenTouches(e.touches)
+					gestureStartZoom.value = viewZoom()
+					gestureStartPanX.value = viewPanX()
+					gestureStartPanY.value = viewPanY()
+				}
+				const distance = distanceBetweenTouches(e.touches)
+				if (gestureStartDistance.value > 0.0 && !props.freeViewport) {
+					const centerX = (e.touches[0].x + e.touches[1].x) / 2.0
+					const centerY = (e.touches[0].y + e.touches[1].y) / 2.0
+					const nextZoom = Math.max(0.25, Math.min(4.0, gestureStartZoom.value * distance / gestureStartDistance.value))
+					const startObjectX = (centerX - gestureStartPanX.value) / gestureStartZoom.value
+					const startObjectY = (centerY - gestureStartPanY.value) / gestureStartZoom.value
+					viewportZoom.value = nextZoom
+					viewportPanX.value = centerX - startObjectX * nextZoom
+					viewportPanY.value = centerY - startObjectY * nextZoom
+					draw()
+				}
+				return
+			}
+			if (e.touches.length === 1 && gestureMode.value === 'pan' && !props.freeViewport) {
+				viewportPanX.value = gestureStartPanX.value + e.touches[0].x - gestureStartX.value
+				viewportPanY.value = gestureStartPanY.value + e.touches[0].y - gestureStartY.value
+				draw()
+				return
+			}
+		}
 		if (!props.isClosed) return
 		if (e.touches.length === 0) return
 		const touch = e.touches[0]
@@ -743,6 +864,10 @@
 
 	const onTouchEnd = (e : TouchEvent) => {
 		emit('canvas-touchend', e)
+		if (e.touches.length === 0) {
+			if (gestureMode.value === 'pending') gestureMode.value = 'none'
+			else if (gestureMode.value === 'pan' || gestureMode.value === 'pinch') gestureMode.value = 'none'
+		}
 		if (!props.isClosed) return
 		if (isRotating.value && activeDoorIndex.value >= 0 && activeDoorIndex.value < doors.value.length && props.vertices.length >= 3) {
 			const door = doors.value[activeDoorIndex.value]
@@ -830,7 +955,7 @@
 
 	const getObjectBounds = () : { minX: number, minY: number, maxX: number, maxY: number } => {
 		if (props.vertices.length === 0) {
-			return { minX: 20, minY: 20, maxX: canvasWidth.value / dpr - 20, maxY: canvasHeight.value / dpr - 20 }
+			return { minX: 20, minY: 20, maxX: canvasWidth.value - 20, maxY: canvasHeight.value - 20 }
 		}
 		let minX = props.vertices[0].x
 		let minY = props.vertices[0].y
@@ -957,7 +1082,84 @@
 	}
 
 	.canvas {
+		position: relative;
+		z-index: 0;
 		width: 100%;
 		height: 300px;
+	}
+
+	.focus-button {
+		position: absolute;
+		right: 12px;
+		bottom: 20px;
+		width: 40px;
+		height: 40px;
+		border-radius: 20px;
+		background-color: #ffffff;
+		justify-content: center;
+		align-items: center;
+		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+		z-index: 1;
+	}
+
+	.focus-crosshair {
+		position: relative;
+		width: 30px;
+		height: 30px;
+	}
+
+	.focus-ring {
+		position: absolute;
+		left: 5px;
+		top: 5px;
+		width: 20px;
+		height: 20px;
+		border: 2px solid #252525;
+		border-radius: 12px;
+	}
+
+	.focus-center {
+		position: absolute;
+		left: 13px;
+		top: 13px;
+		width: 4px;
+		height: 4px;
+		border-radius: 2px;
+		background-color: #252525;
+	}
+
+	.focus-tick {
+		position: absolute;
+		background-color: #252525;
+	}
+
+	.focus-tick-top,
+	.focus-tick-bottom {
+		left: 14px;
+		width: 2px;
+		height: 4px;
+	}
+
+	.focus-tick-top {
+		top: 0;
+	}
+
+	.focus-tick-bottom {
+		bottom: 0;
+	}
+
+	.focus-tick-left,
+	.focus-tick-right {
+		top: 14px;
+		width: 4px;
+		height: 2px;
+	}
+
+	.focus-tick-left {
+		left: 0;
+	}
+
+	.focus-tick-right {
+		right: 0;
 	}
 </style>
