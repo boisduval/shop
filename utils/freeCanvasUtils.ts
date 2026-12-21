@@ -22,6 +22,34 @@ export interface SnappedGuide {
 }
 
 /**
+ * 判断两次触摸是否构成双击
+ * @param x 当前触摸X坐标
+ * @param y 当前触摸Y坐标
+ * @param previousX 上一次触摸X坐标
+ * @param previousY 上一次触摸Y坐标
+ * @param timestamp 当前触摸时间戳（毫秒）
+ * @param previousTimestamp 上一次触摸时间戳（毫秒）
+ * @param maxInterval 双击最大间隔（毫秒）
+ * @param maxDistance 两次触摸的最大距离（像素）
+ */
+export function isDoubleTap(
+	x: number,
+	y: number,
+	previousX: number,
+	previousY: number,
+	timestamp: number,
+	previousTimestamp: number,
+	maxInterval: number = 300,
+	maxDistance: number = 30
+): boolean {
+	const elapsed = timestamp - previousTimestamp
+	if (elapsed < 0 || elapsed > maxInterval) return false
+	const dx = x - previousX
+	const dy = y - previousY
+	return dx * dx + dy * dy <= maxDistance * maxDistance
+}
+
+/**
  * 计算多边形所有顶点在画布中的外包矩形，并计算合理的缩放比 zoom 与平移量 pan，使图形保持在画布中心
  * @param points 顶点数组
  * @param isDrawingNew 是否处于新顶点绘制拉线状态

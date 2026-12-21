@@ -63,7 +63,7 @@
 	import { ref, computed, watch, PropType } from 'vue'
 	import { Record } from '../../utils/types'
 	import { Point, calculatePolygonArea } from '../../utils/canvasUtils'
-	import { Viewport, SnappedGuide, getFreeViewport, snapFreePoint, drawSegmentLabel, pointToSegmentDistance } from '../../utils/freeCanvasUtils'
+	import { Viewport, SnappedGuide, getFreeViewport, snapFreePoint, drawSegmentLabel, isDoubleTap } from '../../utils/freeCanvasUtils'
 	import BaseShapeCanvas from './base-shape-canvas.uvue'
 
 	const props = defineProps({
@@ -99,6 +99,9 @@
 	const clickedSideIndex = ref(-1)
 	const startTouchX = ref(0.0)
 	const startTouchY = ref(0.0)
+	const lastSideTapX = ref(0.0)
+	const lastSideTapY = ref(0.0)
+	const lastSideTapTime = ref(0.0)
 
 	// Step 2: Vertex Dragging after Closure States
 	const isDraggingVertex = ref(false)
@@ -254,28 +257,45 @@
 						for (let i = 0; i < n; i++) {
 							const p1 = points.value[i]
 							const p2 = points.value[(i + 1) % n]
-							const dist = pointToSegmentDistance(vx, vy, p1.x, p1.y, p2.x, p2.y)
-							
-							// Distance within 20px in screen coordinate space
-							if (dist < 20.0 / vp.zoom) {
-								clickedSideIndex.value = i
-								const distVirtual = Math.sqrt((p2.x - p1.x) * (p2.x - p1.x) + (p2.y - p1.y) * (p2.y - p1.y))
-								const curLenM = distVirtual / SCALE
-								
-								uni.showModal({
-									title: '修改边长',
-									placeholderText: '请输入新边长(m)',
-									editable: true,
-									content: curLenM.toFixed(2),
-									success: (res) => {
-										if (res.confirm && res.content != null) {
-											const valM = parseFloat(res.content!)
-											if (!isNaN(valM) && valM > 0) {
-												applyNewLength(valM)
+							const midX = (p1.x + p2.x) * vp.zoom / 2 + vp.panX
+							const midY = (p1.y + p2.y) * vp.zoom / 2 + vp.panY
+							const dx = tx - midX
+							const dy = ty - midY
+							if (dx * dx + dy * dy <= 20.0 * 20.0) {
+								const now = Date.now()
+								const isDoubleClick = isDoubleTap(
+									tx,
+									ty,
+									lastSideTapX.value,
+									lastSideTapY.value,
+									now,
+									lastSideTapTime.value,
+									300,
+									10
+								)
+								lastSideTapX.value = tx
+								lastSideTapY.value = ty
+								lastSideTapTime.value = now
+								if (isDoubleClick) {
+									clickedSideIndex.value = i
+									const distVirtual = Math.sqrt((p2.x - p1.x) * (p2.x - p1.x) + (p2.y - p1.y) * (p2.y - p1.y))
+									const curLenM = distVirtual / SCALE
+									lastSideTapTime.value = 0.0
+									uni.showModal({
+										title: '修改边长',
+										placeholderText: '请输入新边长(m)',
+										editable: true,
+										content: curLenM.toFixed(2),
+										success: (res) => {
+											if (res.confirm && res.content != null) {
+												const valM = parseFloat(res.content!)
+												if (!isNaN(valM) && valM > 0) {
+													applyNewLength(valM)
+												}
 											}
 										}
-									}
-								})
+									})
+								}
 								break
 							}
 						}
