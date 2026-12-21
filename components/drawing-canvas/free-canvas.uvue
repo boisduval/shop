@@ -15,8 +15,10 @@
 				:is-closed="isClosed"
 				:cabinet-style="cabinetStyle"
 				:zoom="currentViewport.zoom"
+				:free-viewport="true"
 				:pan-x="currentViewport.panX"
 				:pan-y="currentViewport.panY"
+				@selection-change="onSelectionChange"
 				@canvas-touchstart="onTouchStart"
 				@canvas-touchmove="onTouchMove"
 				@canvas-touchend="onTouchEnd"
@@ -79,7 +81,8 @@
 		}
 	})
 
-	const emit = defineEmits(['update:area'])
+	const emit = defineEmits(['update:area', 'selection-change'])
+	const onSelectionChange = (hasSelection: boolean) => emit('selection-change', hasSelection)
 
 	const baseCanvasRef = ref<ComponentPublicInstance | null>(null)
 
@@ -622,12 +625,10 @@
 			if (baseCanvasRef.value != null) {
 				baseCanvasRef.value!.$callMethod('addDoor')
 			}
-		},
-		deleteActiveDoor: () => {
-			if (baseCanvasRef.value != null) {
-				baseCanvasRef.value!.$callMethod('deleteActiveDoor')
-			}
-		}
+		},		addWarehouse: () => baseCanvasRef.value?.$callMethod('addWarehouse'),
+		addShelf: () => baseCanvasRef.value?.$callMethod('addShelf'),
+		addNonOperating: () => baseCanvasRef.value?.$callMethod('addNonOperating'),
+		deleteSelected: () => baseCanvasRef.value?.$callMethod('deleteSelected')
 	})
 </script>
 

@@ -1,11 +1,11 @@
 <template>
-	<base-shape-canvas ref="baseCanvasRef" canvas-id="rectCanvas" :active-step="activeStep" :draw-fn="drawRect" :vertices="roomVertices" :cabinet-style="cabinetStyle"></base-shape-canvas>
+	<base-shape-canvas ref="baseCanvasRef" canvas-id="rectCanvas" :active-step="activeStep" :draw-fn="drawRect" :vertices="roomVertices" :cabinet-style="cabinetStyle" @selection-change="onSelectionChange"></base-shape-canvas>
 </template>
 
 <script setup lang="uts">
 	import { ref, computed, watch, PropType } from 'vue'
 	import { Record } from '../../utils/types'
-	import { Point, calculatePolygonArea, getCanvasScale, getRoomVertices, drawAreaText, drawRoomOutline, drawFurniture, COLOR_TEXT } from '../../utils/canvasUtils'
+	import { Point, calculatePolygonArea, getCanvasScale, getRoomVertices, drawAreaText, drawRoomOutline, COLOR_TEXT } from '../../utils/canvasUtils'
 	import BaseShapeCanvas from './base-shape-canvas.uvue'
 
 	const props = defineProps({
@@ -23,9 +23,9 @@
 		}
 	})
 
-	const emit = defineEmits(['update:area'])
-
 	const baseCanvasRef = ref<ComponentPublicInstance | null>(null)
+	const emit = defineEmits(['update:area', 'selection-change'])
+	const onSelectionChange = (hasSelection: boolean) => emit('selection-change', hasSelection)
 	const padding = 40.0
 
 	// 局部状态存储当前画布真实的宽高
@@ -108,11 +108,9 @@
 			if (baseCanvasRef.value != null) {
 				baseCanvasRef.value!.$callMethod('addDoor')
 			}
-		},
-		deleteActiveDoor: () => {
-			if (baseCanvasRef.value != null) {
-				baseCanvasRef.value!.$callMethod('deleteActiveDoor')
-			}
-		}
+		},		addWarehouse: () => baseCanvasRef.value?.$callMethod('addWarehouse'),
+		addShelf: () => baseCanvasRef.value?.$callMethod('addShelf'),
+		addNonOperating: () => baseCanvasRef.value?.$callMethod('addNonOperating'),
+		deleteSelected: () => baseCanvasRef.value?.$callMethod('deleteSelected')
 	})
 </script>

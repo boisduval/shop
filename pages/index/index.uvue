@@ -10,14 +10,14 @@
 		<view v-show="activeStep === 1 && selectedShape !== 'free' && !show3dPreview"
 			class="preview-container preview-container-edit grid-bg">
 			<rect-canvas ref="rectCanvasRef" v-if="selectedShape === 'rect'" :cabinet-style="selectedCabinetStyle"
-				:params="drawingParams" :active-step="activeStep" @update:area="onAreaUpdate"></rect-canvas>
+				:params="drawingParams" :active-step="activeStep" @update:area="onAreaUpdate" @selection-change="onSelectionChange"></rect-canvas>
 			<trap-canvas ref="trapCanvasRef" v-if="selectedShape === 'trap' || selectedShape === 'rightTrap' || selectedShape === 'invTrap'" :shape-type="selectedShape" :cabinet-style="selectedCabinetStyle"
-				:params="drawingParams" :active-step="activeStep" @update:area="onAreaUpdate"></trap-canvas>
+				:params="drawingParams" :active-step="activeStep" @update:area="onAreaUpdate" @selection-change="onSelectionChange"></trap-canvas>
 		</view>
 		<view v-show="activeStep === 1 && selectedShape === 'free' && !show3dPreview"
 			class="preview-container preview-container-free-wrapper">
 			<free-canvas ref="freeCanvasRef" v-if="selectedShape === 'free'" :cabinet-style="selectedCabinetStyle"
-				:params="drawingParams" :active-step="activeStep" @update:area="onAreaUpdate"></free-canvas>
+				:params="drawingParams" :active-step="activeStep" @update:area="onAreaUpdate" @selection-change="onSelectionChange"></free-canvas>
 		</view>
 
 		<!-- 3D 实时预览组件 -->
@@ -42,9 +42,9 @@
 						<button class="btn-action-item btn-add-door" @tap="handleAddDoor">
 							<text class="btn-action-text">新增大门</text>
 						</button>
-						<button class="btn-action-item btn-delete-door" @tap="handleDeleteDoor">
-							<text class="btn-action-text">删除大门</text>
-						</button>
+						<button class="btn-action-item btn-add-door" @tap="handleAddShelf"><text class="btn-action-text">新增货架</text></button>
+						<button class="btn-action-item btn-add-area" @tap="handleAddNonOperating"><text class="btn-action-text">新增非经营区域</text></button>
+						<button :class="['btn-action-item', hasDeletableSelection ? 'btn-delete-selected' : 'btn-delete-disabled']" :disabled="!hasDeletableSelection" @tap="handleDeleteSelected"><text class="btn-action-text">删除选中</text></button>
 						<button class="btn-action-item btn-3d" @tap="open3dPreview">
 							<image class="icon-3d" src="/static/3d-cube-white.svg"></image>
 							<text class="btn-action-text">3D 预览</text>
@@ -107,8 +107,14 @@
 	const freeCanvasRef = ref<ComponentPublicInstance | null>(null)
 	const exportedDrawingImage = ref('')
 	const currentArea = ref(1200.0)
+	const hasDeletableSelection = ref(false)
+
+	const onSelectionChange = (hasSelection: boolean) => {
+		hasDeletableSelection.value = hasSelection
+	}
 
 	watch(selectedShape, (newShape) => {
+		hasDeletableSelection.value = false
 		if (newShape === 'invTrap') {
 			drawingParams.value['trapTop'] = 50
 			drawingParams.value['trapBottom'] = 30
@@ -171,20 +177,17 @@
 		}
 	}
 
-	const handleDeleteDoor = () => {
+	const callActiveCanvas = (method : string) => {
 		let activeCanvasRef : any = null
-		if (selectedShape.value === 'rect') {
-			activeCanvasRef = rectCanvasRef.value
-		} else if (selectedShape.value === 'trap' || selectedShape.value === 'rightTrap' || selectedShape.value === 'invTrap') {
-			activeCanvasRef = trapCanvasRef.value
-		} else if (selectedShape.value === 'free') {
-			activeCanvasRef = freeCanvasRef.value
-		}
-
-		if (activeCanvasRef != null) {
-			activeCanvasRef.$callMethod('deleteActiveDoor')
-		}
+		if (selectedShape.value === 'rect') activeCanvasRef = rectCanvasRef.value
+		else if (selectedShape.value === 'trap' || selectedShape.value === 'rightTrap' || selectedShape.value === 'invTrap') activeCanvasRef = trapCanvasRef.value
+		else if (selectedShape.value === 'free') activeCanvasRef = freeCanvasRef.value
+		if (activeCanvasRef != null) activeCanvasRef.$callMethod(method)
 	}
+
+	const handleAddShelf = () => callActiveCanvas('addShelf')
+	const handleAddNonOperating = () => callActiveCanvas('addNonOperating')
+	const handleDeleteSelected = () => callActiveCanvas('deleteSelected')
 
 	// 计算选中的模板名称
 	const selectedTemplateName = computed(() : string => {
@@ -397,9 +400,15 @@
 
 	.action-btn-row {
 		flex-direction: row;
+		flex-wrap: wrap;
 		width: 100%;
 		margin: 0 0 16px;
 		gap: 8px;
+	}
+
+	.action-btn-row .btn-action-item {
+		flex-basis: 30%;
+		min-width: 30%;
 	}
 
 	.btn-action-item {
@@ -438,15 +447,31 @@
 		color: #059669;
 	}
 
-	.btn-delete-door {
-		background-color: rgba(239, 68, 68, 0.15);
-		border: 1px solid rgba(239, 68, 68, 0.3);
-		box-shadow: none;
-		backdrop-filter: blur(10px);
+	.btn-delete-selected .btn-action-text {
+		color: #dc2626;
 	}
 
-	.btn-delete-door .btn-action-text {
-		color: #dc2626;
+	.btn-add-area {
+		background-color: rgba(100, 116, 139, 0.15);
+		border: 1px solid rgba(100, 116, 139, 0.3);
+	}
+
+	.btn-add-area .btn-action-text {
+		color: #475569;
+	}
+
+	.btn-delete-selected {
+		background-color: rgba(239, 68, 68, 0.15);
+		border: 1px solid rgba(239, 68, 68, 0.3);
+	}
+
+	.btn-delete-disabled {
+		background-color: #F1F5F9;
+		border: 1px solid #E2E8F0;
+	}
+
+	.btn-delete-disabled .btn-action-text {
+		color: #94A3B8;
 	}
 
 	.btn-action-text {

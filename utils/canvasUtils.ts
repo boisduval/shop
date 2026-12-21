@@ -5,6 +5,8 @@ import { Record } from './types'
 // 颜色常量定义
 export const COLOR_CABINET = '#B57474'
 export const COLOR_WAREHOUSE = '#F59E0B'
+export const COLOR_NON_OPERATING_FILL = '#D5D5D5'
+export const COLOR_NON_OPERATING_STROKE = '#8A8A8A'
 export const COLOR_DOOR = '#3B82F6'
 export const COLOR_TEXT = '#64748B'
 export const COLOR_WALL_FILL = '#EAEAEA'
@@ -146,8 +148,6 @@ export function drawCabinet(
 	angle: number,
 	type: string,
 	color: string,
-	isDragging: boolean,
-	isRotating: boolean,
 	scale: number,
 	isActive: boolean,
 	labelText: string = '烟柜'
@@ -159,7 +159,22 @@ export function drawCabinet(
 	ctx.fillStyle = color
 	ctx.beginPath()
 
-	if (type === 'l_shape') {
+	if (labelText === '货架') {
+		const unit = 30 * scale / 100
+		const mapX = (x: number) : number => (x - 38) * unit
+		const mapY = (y: number) : number => (y - 50) * unit
+		ctx.moveTo(mapX(5), mapY(96))
+		ctx.lineTo(mapX(5), mapY(29))
+		ctx.bezierCurveTo(mapX(5), mapY(21.5), mapX(9), mapY(15.5), mapX(14.5), mapY(14.2))
+		ctx.bezierCurveTo(mapX(18.5), mapY(13.2), mapX(21.5), mapY(15), mapX(25.5), mapY(18.5))
+		ctx.bezierCurveTo(mapX(28.5), mapY(21.3), mapX(30.2), mapY(23.6), mapX(32.5), mapY(24))
+		ctx.lineTo(mapX(67), mapY(24))
+		ctx.lineTo(mapX(67), mapY(100))
+		ctx.lineTo(mapX(5), mapY(100))
+		ctx.closePath()
+	} else if (labelText === '仓库') {
+		ctx.rect(-22.5 * scale, -15 * scale, 45 * scale, 30 * scale)
+	} else if (type === 'l_shape') {
 		ctx.moveTo(-20.0 * scale, -15 * scale)
 		ctx.lineTo(20.0 * scale, -15 * scale)
 		ctx.lineTo(20.0 * scale, 0)
@@ -180,6 +195,112 @@ export function drawCabinet(
 	}
 	ctx.fill()
 
+	if (labelText === '货架') {
+		ctx.save()
+		ctx.strokeStyle = '#477B68'
+		ctx.lineWidth = Math.max(1, 4.2 * (30 * scale / 100))
+		ctx.stroke()
+		const unit = 30 * scale / 100
+		const mapX = (x: number) : number => (x - 38) * unit
+		const mapY = (y: number) : number => (y - 50) * unit
+		ctx.strokeStyle = '#477B68'
+		ctx.lineWidth = Math.max(1, 3.8 * unit)
+		ctx.beginPath()
+		ctx.moveTo(mapX(34), mapY(26))
+		ctx.lineTo(mapX(34), mapY(99))
+		ctx.moveTo(mapX(34), mapY(45))
+		ctx.lineTo(mapX(66), mapY(45))
+		ctx.moveTo(mapX(34), mapY(75))
+		ctx.lineTo(mapX(66), mapY(75))
+		ctx.moveTo(mapX(7), mapY(94))
+		ctx.lineTo(mapX(31), mapY(70))
+		ctx.lineTo(mapX(34), mapY(68))
+		ctx.stroke()
+		ctx.fillStyle = '#ffffff'
+		ctx.font = `600 ${Math.max(8, Math.round(16 * unit))}px sans-serif`
+		ctx.textAlign = 'center'
+		ctx.textBaseline = 'middle'
+		ctx.fillText('货', mapX(19), mapY(46))
+		ctx.fillText('架', mapX(19), mapY(64))
+		ctx.restore()
+	} else if (labelText !== '仓库') {
+		const depthX = 7 * scale
+		const depthY = -6 * scale
+		const left = (type === 'default' ? -22.5 : -20) * scale
+		const right = (type === 'default' ? 22.5 : 20) * scale
+		const top = -15 * scale
+		const bottom = 15 * scale
+		const armX = (type === 'l_shape' ? -5 : 5) * scale
+		const outline : number[][] = type === 'default'
+			? [[left, top], [right, top], [right, bottom], [left, bottom]]
+			: type === 'l_shape'
+				? [[left, top], [armX, top], [armX, 0], [right, 0], [right, bottom], [left, bottom]]
+				: [[armX, top], [right, top], [right, bottom], [left, bottom], [left, 0], [armX, 0]]
+		const trace = (ox: number = 0, oy: number = 0) => {
+			ctx.beginPath()
+			for (let i = 0; i < outline.length; i++) {
+				const px = outline[i][0] + ox
+				const py = outline[i][1] + oy
+				if (i === 0) ctx.moveTo(px, py)
+				else ctx.lineTo(px, py)
+			}
+			ctx.closePath()
+		}
+		ctx.lineJoin = 'round'
+		ctx.lineWidth = Math.max(1, scale)
+		ctx.strokeStyle = '#754645'
+		trace(depthX, depthY)
+		ctx.fillStyle = '#D29B98'
+		ctx.fill()
+		ctx.strokeStyle = '#B57474'
+		ctx.stroke()
+
+		const rightFaceTop = type === 'default' ? top : (type === 'l_shape' ? 0 : top)
+		ctx.beginPath()
+		ctx.moveTo(right, rightFaceTop)
+		ctx.lineTo(right + depthX, rightFaceTop + depthY)
+		ctx.lineTo(right + depthX, bottom + depthY)
+		ctx.lineTo(right, bottom)
+		ctx.closePath()
+		ctx.fillStyle = '#D29B98'
+		ctx.fill()
+		ctx.strokeStyle = '#B57474'
+		ctx.stroke()
+		ctx.beginPath()
+		ctx.moveTo(right, rightFaceTop)
+		ctx.lineTo(right + depthX, rightFaceTop + depthY)
+		ctx.lineTo(right + depthX, bottom + depthY)
+		ctx.lineTo(right, bottom)
+		ctx.closePath()
+		ctx.strokeStyle = '#754645'
+		ctx.stroke()
+
+		const topEdges : number[][][] = type === 'default'
+			? [[[left, top], [right, top]]]
+			: type === 'l_shape'
+				? [[[left, top], [armX, top]], [[armX, 0], [right, 0]]]
+				: [[[armX, top], [right, top]], [[left, 0], [armX, 0]]]
+		for (let i = 0; i < topEdges.length; i++) {
+			const a = topEdges[i][0]
+			const b = topEdges[i][1]
+			ctx.beginPath()
+			ctx.moveTo(a[0], a[1])
+			ctx.lineTo(b[0], b[1])
+			ctx.lineTo(b[0] + depthX, b[1] + depthY)
+			ctx.lineTo(a[0] + depthX, a[1] + depthY)
+			ctx.closePath()
+			ctx.fillStyle = '#D29B98'
+			ctx.fill()
+			ctx.strokeStyle = '#754645'
+			ctx.stroke()
+		}
+		trace()
+		ctx.fillStyle = color
+		ctx.fill()
+		ctx.strokeStyle = '#754645'
+		ctx.stroke()
+	}
+
 	// 绘制文字
 	ctx.fillStyle = '#ffffff'
 	ctx.font = `${Math.round(10 * scale)}px sans-serif`
@@ -189,10 +310,12 @@ export function drawCabinet(
 	ctx.shadowBlur = 2
 	ctx.shadowOffsetX = 1
 	ctx.shadowOffsetY = 1
-	if (type === 'l_shape' || type === 'l_shape_mirror') {
-		ctx.fillText(labelText, 0, -7.5 * scale)
-	} else {
-		ctx.fillText(labelText, 0, 0)
+	if (labelText !== '货架') {
+		if (type === 'l_shape' || type === 'l_shape_mirror') {
+			ctx.fillText(labelText, 0, -7.5 * scale)
+		} else {
+			ctx.fillText(labelText, 0, 0)
+		}
 	}
 	// 重置阴影，避免影响后续绘制的控制按钮/手柄
 	ctx.shadowColor = 'transparent'
@@ -220,8 +343,9 @@ export function drawCabinet(
 		ctx.strokeStyle = color
 		ctx.lineWidth = 1
 		const size = 5.0
-		const clx = [-22.5 * scale, 22.5 * scale, 22.5 * scale, -22.5 * scale]
-		const cly = [-15 * scale, -15 * scale, 15 * scale, 15 * scale]
+		const shelfUnit = 30 * scale / 100
+		const clx = labelText === '货架' ? [-33 * shelfUnit, 29 * shelfUnit, 29 * shelfUnit, -33 * shelfUnit] : [-22.5 * scale, 22.5 * scale, 22.5 * scale, -22.5 * scale]
+		const cly = labelText === '货架' ? [-36 * shelfUnit, -36 * shelfUnit, 50 * shelfUnit, 50 * shelfUnit] : [-15 * scale, -15 * scale, 15 * scale, 15 * scale]
 		for (let i = 0; i < 4; i++) {
 			ctx.fillRect(clx[i] - size / 2.0, cly[i] - size / 2.0, size, size)
 			ctx.strokeRect(clx[i] - size / 2.0, cly[i] - size / 2.0, size, size)
@@ -429,42 +553,6 @@ export function drawRoomOutline(
 }
 
 /**
- * 8. 统一绘制烟柜与大门 (模拟摆放)
- */
-export function drawFurniture(
-	ctx: CanvasRenderingContext2D,
-	vertices: Point[],
-	width: number,
-	height: number
-) {
-	const centerX = width / 2
-	const centerY = height / 2
-
-	// 绘制烟柜 (铁锈红 COLOR_CABINET)
-	ctx.fillStyle = COLOR_CABINET
-	ctx.fillRect(centerX - 30, centerY - 15, 60, 30)
-	ctx.fillStyle = '#ffffff'
-	ctx.font = '10px sans-serif'
-	ctx.fillText('烟柜', centerX - 10, centerY + 4)
-}
-
-/**
- * 计算大门初始基准坐标 (最左下侧)
- */
-export function getDoorInitialPosition(vertices: Point[]): Point {
-	if (vertices.length == 0) {
-		return { x: 0.0, y: 0.0 } as Point
-	}
-	let minX = vertices[0].x
-	let maxY = vertices[0].y
-	for (let i = 1; i < vertices.length; i++) {
-		if (vertices[i].x < minX) minX = vertices[i].x
-		if (vertices[i].y > maxY) maxY = vertices[i].y
-	}
-	return { x: minX, y: maxY } as Point
-}
-
-/**
  * 绘制左下角图例
  */
 export function drawLegends(
@@ -495,7 +583,7 @@ export function drawLegends(
 	ctx.fillStyle = COLOR_TEXT
 	ctx.fillText('大门', 90, height - 20)
 
-	// 仓库图例 (暖琥珀色 COLOR_WAREHOUSE)
+	// 仓库图例 (绿色 COLOR_WAREHOUSE)
 	ctx.fillStyle = COLOR_WAREHOUSE
 	ctx.beginPath()
 	ctx.arc(140, height - 20, 4, 0, Math.PI * 2)

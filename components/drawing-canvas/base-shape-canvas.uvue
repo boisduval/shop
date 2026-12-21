@@ -9,7 +9,7 @@
 
 <script setup lang="uts">
 	import { ref, watch, PropType, getCurrentInstance, onMounted } from 'vue'
-	import { Point, generateWallSegments, snapDoorToWall, drawDoor, drawCabinet, getDoorInitialPosition, drawLegends, COLOR_CABINET, COLOR_WAREHOUSE } from '../../utils/canvasUtils'
+	import { Point, generateWallSegments, snapDoorToWall, drawDoor, drawCabinet, drawLegends, COLOR_CABINET, COLOR_WAREHOUSE, COLOR_NON_OPERATING_FILL, COLOR_NON_OPERATING_STROKE } from '../../utils/canvasUtils'
 	import { getDoorRotationHandlePos, calculateDoorScaleAndPos, calculateCabinetScaleAndPos } from '../../utils/controlUtils'
 
 	export interface Door {
@@ -66,10 +66,15 @@
 		drawLabelsFn: {
 			type: Function as PropType<(ctx : CanvasRenderingContext2D, width : number, height : number) => void>,
 			required: false
+		},
+		freeViewport: {
+			type: Boolean,
+			default: false
 		}
 	})
 
-	const emit = defineEmits(['canvas-touchstart', 'canvas-touchmove', 'canvas-touchend'])
+	const emit = defineEmits(['canvas-touchstart', 'canvas-touchmove', 'canvas-touchend', 'selection-change'])
+	const emitSelectionChange = () => emit('selection-change', activeObjectType.value !== 'none')
 
 	const dpr = uni.getWindowInfo().pixelRatio
 
@@ -96,7 +101,7 @@
 	const isScalingCabinet = ref(false)
 	const isCabinetInitialized = ref(false)
 
-	// 仓库交互状态 (复用烟柜交互模型)
+	// 仓库交互状态 (独立于货架)
 	const warehouseX = ref(150.0)
 	const warehouseY = ref(150.0)
 	const warehouseAngle = ref(0.0)
@@ -105,6 +110,25 @@
 	const isRotatingWarehouse = ref(false)
 	const isScalingWarehouse = ref(false)
 	const isWarehouseInitialized = ref(false)
+
+	// 货架交互状态（独立于仓库）
+	const shelfX = ref(150.0)
+	const shelfY = ref(150.0)
+	const shelfAngle = ref(0.0)
+	const shelfScale = ref(1.0)
+	const isDraggingShelf = ref(false)
+	const isRotatingShelf = ref(false)
+	const isScalingShelf = ref(false)
+	const isShelfInitialized = ref(false)
+
+	const nonOperatingX = ref(100.0)
+	const nonOperatingY = ref(100.0)
+	const nonOperatingWidth = ref(80.0)
+	const nonOperatingHeight = ref(40.0)
+	const isNonOperatingInitialized = ref(false)
+	const isDraggingNonOperating = ref(false)
+	const isScalingNonOperating = ref(false)
+	const nonOperatingCorner = ref(-1)
 
 	const dragStartOffsetX = ref(0.0)
 	const dragStartOffsetY = ref(0.0)
@@ -119,6 +143,13 @@
 	const draggedDoorEnd = ref(0)
 
 	const instance = getCurrentInstance()!.proxy
+	const viewZoom = () : number => props.freeViewport ? props.zoom : 1.0
+	const viewPanX = () : number => props.freeViewport ? props.panX : 0.0
+	const viewPanY = () : number => props.freeViewport ? props.panY : 0.0
+	const toCanvasX = (x : number) : number => x * viewZoom() + viewPanX()
+	const toCanvasY = (y : number) : number => y * viewZoom() + viewPanY()
+	const toObjectX = (x : number) : number => (x - viewPanX()) / viewZoom()
+	const toObjectY = (y : number) : number => (y - viewPanY()) / viewZoom()
 
 	const initContext = () => {
 		uni.createCanvasContextAsync({
@@ -147,7 +178,7 @@
 	}
 
 	const initCabinet = () => {
-		const safeZoom = Math.max(0.01, props.zoom)
+		const safeZoom = Math.max(0.01, viewZoom())
 		if (props.vertices.length > 0) {
 			let minX = props.vertices[0].x
 			let minY = props.vertices[0].y
@@ -168,7 +199,7 @@
 	}
 
 	const initWarehouse = () => {
-		const safeZoom = Math.max(0.01, props.zoom)
+		const safeZoom = Math.max(0.01, viewZoom())
 		if (props.vertices.length > 0) {
 			let maxX = props.vertices[0].x
 			let minY = props.vertices[0].y
@@ -192,7 +223,7 @@
 		let dx = 0.0
 		let dy = 0.0
 		let dAngle = 0.0
-		const safeZoom = Math.max(0.01, props.zoom)
+		const safeZoom = Math.max(0.01, viewZoom())
 		const targetWidth = Math.max(40.0, 40.0 / safeZoom)
 		const targetThickness = 6.0
 		
@@ -254,6 +285,10 @@
 		draw()
 	})
 
+	watch(activeObjectType, () => {
+		emitSelectionChange()
+	})
+
 	watch(() => props.isClosed, (newVal) => {
 		if (!newVal) {
 			doors.value = []
@@ -292,14 +327,12 @@
 			if (isCabinetInitialized.value) {
 				drawCabinet(
 					ctx,
-					cabinetX.value * props.zoom + props.panX,
-					cabinetY.value * props.zoom + props.panY,
+					toCanvasX(cabinetX.value),
+					toCanvasY(cabinetY.value),
 					cabinetAngle.value,
 					props.cabinetStyle,
 					COLOR_CABINET,
-					isDraggingCabinet.value,
-					isRotatingCabinet.value,
-					cabinetScale.value * props.zoom,
+					cabinetScale.value * viewZoom(),
 					activeObjectType.value === 'cabinet'
 				)
 			}
@@ -307,27 +340,71 @@
 			if (isWarehouseInitialized.value) {
 				drawCabinet(
 					ctx,
-					warehouseX.value * props.zoom + props.panX,
-					warehouseY.value * props.zoom + props.panY,
+					toCanvasX(warehouseX.value),
+					toCanvasY(warehouseY.value),
 					warehouseAngle.value,
 					'default',
 					COLOR_WAREHOUSE,
-					isDraggingWarehouse.value,
-					isRotatingWarehouse.value,
-					warehouseScale.value * props.zoom,
+					warehouseScale.value * viewZoom(),
 					activeObjectType.value === 'warehouse',
 					'仓库'
 				)
+			}
+
+			if (isShelfInitialized.value) {
+				drawCabinet(
+					ctx,
+					toCanvasX(shelfX.value),
+					toCanvasY(shelfY.value),
+					shelfAngle.value,
+					'default',
+					'#6BAF92',
+					shelfScale.value * viewZoom(),
+					activeObjectType.value === 'shelf',
+					'货架'
+				)
+			}
+
+			if (isNonOperatingInitialized.value) {
+				const nx = toCanvasX(nonOperatingX.value)
+				const ny = toCanvasY(nonOperatingY.value)
+				const nw = nonOperatingWidth.value * viewZoom()
+				const nh = nonOperatingHeight.value * viewZoom()
+				ctx.save()
+				ctx.fillStyle = COLOR_NON_OPERATING_FILL
+				ctx.strokeStyle = COLOR_NON_OPERATING_STROKE
+				ctx.lineWidth = 1.5
+				ctx.setLineDash([6, 4])
+				ctx.fillRect(nx, ny, nw, nh)
+				ctx.strokeRect(nx, ny, nw, nh)
+				ctx.setLineDash([])
+				ctx.fillStyle = '#666666'
+				ctx.font = 'bold 12px sans-serif'
+				ctx.textAlign = 'center'
+				ctx.textBaseline = 'middle'
+				ctx.fillText('非经营区域', nx + nw / 2, ny + nh / 2)
+				if (activeObjectType.value === 'nonOperating') {
+					const cornersX = [nx, nx + nw, nx + nw, nx]
+					const cornersY = [ny, ny, ny + nh, ny + nh]
+					ctx.setLineDash([])
+					ctx.fillStyle = '#ffffff'
+					ctx.strokeStyle = COLOR_NON_OPERATING_STROKE
+					for (let i = 0; i < 4; i++) {
+						ctx.fillRect(cornersX[i] - 4, cornersY[i] - 4, 8, 8)
+						ctx.strokeRect(cornersX[i] - 4, cornersY[i] - 4, 8, 8)
+					}
+				}
+				ctx.restore()
 			}
 
 			for (let i = 0; i < doors.value.length; i++) {
 				const door = doors.value[i]
 				drawDoor(
 					ctx,
-					door.x * props.zoom + props.panX,
-					door.y * props.zoom + props.panY,
+					toCanvasX(door.x),
+					toCanvasY(door.y),
 					door.angle,
-					door.width * props.zoom,
+					door.width * viewZoom(),
 					door.thickness,
 					isDragging.value && activeDoorIndex.value === i,
 					isRotating.value && activeDoorIndex.value === i,
@@ -352,8 +429,8 @@
 		const ty = touch.y
 
 		// Translate screen coordinates to virtual coordinates
-		const vx = (tx - props.panX) / props.zoom
-		const vy = (ty - props.panY) / props.zoom
+		const vx = toObjectX(tx)
+		const vy = toObjectY(ty)
 
 		// 1. 如果选中了大门，检测其特有的手持控制（旋转、拉伸）
 		if (activeObjectType.value === 'door' && activeDoorIndex.value >= 0 && activeDoorIndex.value < doors.value.length) {
@@ -363,7 +440,7 @@
 			const ry = rp.y
 			const distRotate = Math.sqrt((vx - rx) * (vx - rx) + (vy - ry) * (vy - ry))
 
-			if (distRotate < 25 / props.zoom) {
+			if (distRotate < 25 / viewZoom()) {
 				isRotating.value = true
 				return
 			}
@@ -380,13 +457,13 @@
 			const distDoorL = Math.sqrt((vx - dgx1) * (vx - dgx1) + (vy - dgy1) * (vy - dgy1))
 			const distDoorR = Math.sqrt((vx - dgx2) * (vx - dgx2) + (vy - dgy2) * (vy - dgy2))
 
-			if (distDoorL < 20 / props.zoom) {
+			if (distDoorL < 20 / viewZoom()) {
 				isScalingDoor.value = true
 				draggedDoorEnd.value = 0
 				anchorX.value = dgx2
 				anchorY.value = dgy2
 				return
-			} else if (distDoorR < 20 / props.zoom) {
+			} else if (distDoorR < 20 / viewZoom()) {
 				isScalingDoor.value = true
 				draggedDoorEnd.value = 1
 				anchorX.value = dgx1
@@ -396,12 +473,13 @@
 		}
 
 		// 2. 如果烟柜或仓库已选中，检测其特有的控制（旋转、四角等比缩放、拉手移动）
-		if ((activeObjectType.value === 'cabinet' && isCabinetInitialized.value) || (activeObjectType.value === 'warehouse' && isWarehouseInitialized.value)) {
+		if ((activeObjectType.value === 'cabinet' && isCabinetInitialized.value) || (activeObjectType.value === 'warehouse' && isWarehouseInitialized.value) || (activeObjectType.value === 'shelf' && isShelfInitialized.value)) {
 			const isCab = activeObjectType.value === 'cabinet'
-			const oX = isCab ? cabinetX.value : warehouseX.value
-			const oY = isCab ? cabinetY.value : warehouseY.value
-			const oAngle = isCab ? cabinetAngle.value : warehouseAngle.value
-			const os = isCab ? cabinetScale.value : warehouseScale.value
+			const isShelf = activeObjectType.value === 'shelf'
+			const oX = isCab ? cabinetX.value : (isShelf ? shelfX.value : warehouseX.value)
+			const oY = isCab ? cabinetY.value : (isShelf ? shelfY.value : warehouseY.value)
+			const oAngle = isCab ? cabinetAngle.value : (isShelf ? shelfAngle.value : warehouseAngle.value)
+			const os = isCab ? cabinetScale.value : (isShelf ? shelfScale.value : warehouseScale.value)
 
 			const cDragX = oX - 30.0 * os * Math.sin(oAngle)
 			const cDragY = oY + 30.0 * os * Math.cos(oAngle)
@@ -411,12 +489,14 @@
 			const distCabinetMove = Math.sqrt((vx - cDragX) * (vx - cDragX) + (vy - cDragY) * (vy - cDragY))
 			const distCabinetRotate = Math.sqrt((vx - cRotX) * (vx - cRotX) + (vy - cRotY) * (vy - cRotY))
 
-			if (distCabinetRotate < 25 / props.zoom) {
+			if (distCabinetRotate < 25 / viewZoom()) {
 				if (isCab) isRotatingCabinet.value = true
+				else if (isShelf) isRotatingShelf.value = true
 				else isRotatingWarehouse.value = true
 				return
-			} else if (distCabinetMove < 25 / props.zoom) {
+			} else if (distCabinetMove < 25 / viewZoom()) {
 				if (isCab) isDraggingCabinet.value = true
+				else if (isShelf) isDraggingShelf.value = true
 				else isDraggingWarehouse.value = true
 				dragStartOffsetX.value = vx - oX
 				dragStartOffsetY.value = vy - oY
@@ -424,14 +504,16 @@
 			}
 
 			// 检查 4 个角上的小正方形手柄
-			const clx = [-22.5 * os, 22.5 * os, 22.5 * os, -22.5 * os]
-			const cly = [-15 * os, -15 * os, 15 * os, 15 * os]
+			const shelfUnit = 30 * os / 100
+			const clx = isShelf ? [-33 * shelfUnit, 29 * shelfUnit, 29 * shelfUnit, -33 * shelfUnit] : [-22.5 * os, 22.5 * os, 22.5 * os, -22.5 * os]
+			const cly = isShelf ? [-36 * shelfUnit, -36 * shelfUnit, 50 * shelfUnit, 50 * shelfUnit] : [-15 * os, -15 * os, 15 * os, 15 * os]
 			for (let i = 0; i < 4; i++) {
 				const cgx = oX + clx[i] * Math.cos(oAngle) - cly[i] * Math.sin(oAngle)
 				const cgy = oY + clx[i] * Math.sin(oAngle) + cly[i] * Math.cos(oAngle)
 				const distCorner = Math.sqrt((vx - cgx) * (vx - cgx) + (vy - cgy) * (vy - cgy))
-				if (distCorner < 20 / props.zoom) {
+				if (distCorner < 20 / viewZoom()) {
 					if (isCab) isScalingCabinet.value = true
+					else if (isShelf) isScalingShelf.value = true
 					else isScalingWarehouse.value = true
 					draggedCornerIndex.value = i
 					const oppIdx = (i + 2) % 4
@@ -442,11 +524,27 @@
 			}
 		}
 
+		if (activeObjectType.value === 'nonOperating' && isNonOperatingInitialized.value) {
+			const cornersX = [nonOperatingX.value, nonOperatingX.value + nonOperatingWidth.value, nonOperatingX.value + nonOperatingWidth.value, nonOperatingX.value]
+			const cornersY = [nonOperatingY.value, nonOperatingY.value, nonOperatingY.value + nonOperatingHeight.value, nonOperatingY.value + nonOperatingHeight.value]
+			for (let i = 0; i < 4; i++) {
+				const dx = vx - cornersX[i]
+				const dy = vy - cornersY[i]
+				if (Math.sqrt(dx * dx + dy * dy) < 14 / viewZoom()) {
+					isScalingNonOperating.value = true
+					nonOperatingCorner.value = i
+					anchorX.value = cornersX[(i + 2) % 4]
+					anchorY.value = cornersY[(i + 2) % 4]
+					return
+				}
+			}
+		}
+
 		// 3. 都没有选中手柄，检测点击物体本体激活选中
 		for (let i = 0; i < doors.value.length; i++) {
 			const door = doors.value[i]
 			const distDoorBody = Math.sqrt((vx - door.x) * (vx - door.x) + (vy - door.y) * (vy - door.y))
-			if (distDoorBody < 25.0 / props.zoom) {
+			if (distDoorBody < 25.0 / viewZoom()) {
 				activeObjectType.value = 'door'
 				activeDoorIndex.value = i
 				isDragging.value = true
@@ -455,9 +553,18 @@
 			}
 		}
 
+		if (isNonOperatingInitialized.value && vx >= nonOperatingX.value && vx <= nonOperatingX.value + nonOperatingWidth.value && vy >= nonOperatingY.value && vy <= nonOperatingY.value + nonOperatingHeight.value) {
+			activeObjectType.value = 'nonOperating'
+			isDraggingNonOperating.value = true
+			dragStartOffsetX.value = vx - nonOperatingX.value
+			dragStartOffsetY.value = vy - nonOperatingY.value
+			draw()
+			return
+		}
+
 		if (isCabinetInitialized.value) {
 			const distCabinetBody = Math.sqrt((vx - cabinetX.value) * (vx - cabinetX.value) + (vy - cabinetY.value) * (vy - cabinetY.value))
-			if (distCabinetBody < 30.0 / props.zoom) {
+			if (distCabinetBody < 30.0 / viewZoom()) {
 				activeObjectType.value = 'cabinet'
 				isDraggingCabinet.value = true
 				dragStartOffsetX.value = vx - cabinetX.value
@@ -469,11 +576,23 @@
 
 		if (isWarehouseInitialized.value) {
 			const distWarehouseBody = Math.sqrt((vx - warehouseX.value) * (vx - warehouseX.value) + (vy - warehouseY.value) * (vy - warehouseY.value))
-			if (distWarehouseBody < 30.0 / props.zoom) {
+			if (distWarehouseBody < 30.0 / viewZoom()) {
 				activeObjectType.value = 'warehouse'
 				isDraggingWarehouse.value = true
 				dragStartOffsetX.value = vx - warehouseX.value
 				dragStartOffsetY.value = vy - warehouseY.value
+				draw()
+				return
+			}
+		}
+
+		if (isShelfInitialized.value) {
+			const distShelfBody = Math.sqrt((vx - shelfX.value) * (vx - shelfX.value) + (vy - shelfY.value) * (vy - shelfY.value))
+			if (distShelfBody < 30.0 / viewZoom()) {
+				activeObjectType.value = 'shelf'
+				isDraggingShelf.value = true
+				dragStartOffsetX.value = vx - shelfX.value
+				dragStartOffsetY.value = vy - shelfY.value
 				draw()
 				return
 			}
@@ -496,8 +615,8 @@
 		const ty = touch.y
 
 		// Translate screen coordinates to virtual coordinates
-		const vx = (tx - props.panX) / props.zoom
-		const vy = (ty - props.panY) / props.zoom
+		const vx = toObjectX(tx)
+		const vy = toObjectY(ty)
 
 		if (isDragging.value && activeDoorIndex.value >= 0 && activeDoorIndex.value < doors.value.length) {
 			isDoorManuallyPlaced.value = true
@@ -508,7 +627,7 @@
 
 			if (props.vertices.length >= 3) {
 				const segments = generateWallSegments(props.vertices)
-				const snapRes = snapDoorToWall({ x: vx, y: vy } as Point, segments, 60.0 / props.zoom)
+				const snapRes = snapDoorToWall({ x: vx, y: vy } as Point, segments, 60.0 / viewZoom())
 				if (snapRes['isSnapped'] as boolean) {
 					nextX = snapRes['x'] as number
 					nextY = snapRes['y'] as number
@@ -591,6 +710,34 @@
 			warehouseY.value = cabRes['y'] as number
 			warehouseScale.value = cabRes['scale'] as number
 			draw()
+		} else if (isDraggingShelf.value) {
+			shelfX.value = vx - dragStartOffsetX.value
+			shelfY.value = vy - dragStartOffsetY.value
+			draw()
+		} else if (isRotatingShelf.value) {
+			shelfAngle.value = Math.atan2(vy - shelfY.value, vx - shelfX.value) + Math.PI / 2
+			draw()
+		} else if (isScalingShelf.value) {
+			const cabRes = calculateCabinetScaleAndPos(vx, vy, anchorX.value, anchorY.value, shelfAngle.value, draggedCornerIndex.value, 'default')
+			shelfX.value = cabRes['x'] as number
+			shelfY.value = cabRes['y'] as number
+			shelfScale.value = cabRes['scale'] as number
+			draw()
+		} else if (isDraggingNonOperating.value) {
+			nonOperatingX.value = vx - dragStartOffsetX.value
+			nonOperatingY.value = vy - dragStartOffsetY.value
+			draw()
+		} else if (isScalingNonOperating.value) {
+			const left = nonOperatingCorner.value === 0 || nonOperatingCorner.value === 3 ? vx : anchorX.value
+			const right = nonOperatingCorner.value === 1 || nonOperatingCorner.value === 2 ? vx : anchorX.value
+			const top = nonOperatingCorner.value === 0 || nonOperatingCorner.value === 1 ? vy : anchorY.value
+			const bottom = nonOperatingCorner.value === 2 || nonOperatingCorner.value === 3 ? vy : anchorY.value
+			const minSize = 20 / viewZoom()
+			nonOperatingX.value = Math.min(left, right)
+			nonOperatingY.value = Math.min(top, bottom)
+			nonOperatingWidth.value = Math.max(minSize, Math.abs(right - left))
+			nonOperatingHeight.value = Math.max(minSize, Math.abs(bottom - top))
+			draw()
 		}
 	}
 
@@ -627,6 +774,76 @@
 		isDraggingWarehouse.value = false
 		isRotatingWarehouse.value = false
 		isScalingWarehouse.value = false
+		isDraggingShelf.value = false
+		isRotatingShelf.value = false
+		isScalingShelf.value = false
+		isDraggingNonOperating.value = false
+		isScalingNonOperating.value = false
+		nonOperatingCorner.value = -1
+	}
+
+	const handleAddWarehouse = () => {
+		initWarehouse()
+		activeObjectType.value = 'warehouse'
+		draw()
+	}
+
+	const handleAddShelf = () => {
+		const bounds = getObjectBounds()
+		shelfX.value = bounds.maxX - 35.0 / Math.max(0.01, viewZoom())
+		shelfY.value = bounds.minY + 75.0 / Math.max(0.01, viewZoom())
+		shelfAngle.value = 0.0
+		shelfScale.value = 1.35 * Math.max(1.0, 1.0 / Math.max(0.01, viewZoom()))
+		isShelfInitialized.value = true
+		activeObjectType.value = 'shelf'
+		draw()
+	}
+
+	const handleAddNonOperating = () => {
+		const bounds = getObjectBounds()
+		nonOperatingWidth.value = Math.max(60, (bounds.maxX - bounds.minX) * 0.35)
+		nonOperatingHeight.value = Math.max(40, (bounds.maxY - bounds.minY) * 0.18)
+		nonOperatingX.value = bounds.minX + (bounds.maxX - bounds.minX - nonOperatingWidth.value) / 2
+		nonOperatingY.value = bounds.maxY - nonOperatingHeight.value - 20
+		isNonOperatingInitialized.value = true
+		activeObjectType.value = 'nonOperating'
+		draw()
+	}
+
+	const handleDeleteSelected = () => {
+		if (activeObjectType.value === 'door' && activeDoorIndex.value >= 0 && activeDoorIndex.value < doors.value.length) {
+			doors.value.splice(activeDoorIndex.value, 1)
+			if (doors.value.length === 0) isDoorDeletedByUser.value = true
+		} else if (activeObjectType.value === 'warehouse') {
+			isWarehouseInitialized.value = false
+		} else if (activeObjectType.value === 'shelf') {
+			isShelfInitialized.value = false
+		} else if (activeObjectType.value === 'nonOperating') {
+			isNonOperatingInitialized.value = false
+		} else if (activeObjectType.value === 'cabinet') {
+			initCabinet()
+		}
+		activeObjectType.value = 'none'
+		activeDoorIndex.value = -1
+		draw()
+	}
+
+	const getObjectBounds = () : { minX: number, minY: number, maxX: number, maxY: number } => {
+		if (props.vertices.length === 0) {
+			return { minX: 20, minY: 20, maxX: canvasWidth.value / dpr - 20, maxY: canvasHeight.value / dpr - 20 }
+		}
+		let minX = props.vertices[0].x
+		let minY = props.vertices[0].y
+		let maxX = minX
+		let maxY = minY
+		for (let i = 1; i < props.vertices.length; i++) {
+			const point = props.vertices[i]
+			minX = Math.min(minX, point.x)
+			minY = Math.min(minY, point.y)
+			maxX = Math.max(maxX, point.x)
+			maxY = Math.max(maxY, point.y)
+		}
+		return { minX: minX, minY: minY, maxX: maxX, maxY: maxY }
 	}
 
 	const handleAddDoor = () => {
@@ -634,25 +851,6 @@
 		doors.value.push(createDefaultDoor())
 		activeObjectType.value = 'door'
 		activeDoorIndex.value = doors.value.length - 1
-		draw()
-	}
-
-	const handleDeleteActiveDoor = () => {
-		if (doors.value.length === 0) return
-
-		if (activeObjectType.value === 'door' && activeDoorIndex.value >= 0 && activeDoorIndex.value < doors.value.length) {
-			doors.value.splice(activeDoorIndex.value, 1)
-			activeObjectType.value = 'none'
-			activeDoorIndex.value = -1
-		} else {
-			doors.value.pop()
-			activeObjectType.value = 'none'
-			activeDoorIndex.value = -1
-		}
-
-		if (doors.value.length === 0) {
-			isDoorDeletedByUser.value = true
-		}
 		draw()
 	}
 
@@ -722,6 +920,9 @@
 		res['cabinetAngle'] = cabinetAngle.value
 		res['cabinetScale'] = cabinetScale.value
 		res['cabinetStyle'] = props.cabinetStyle
+		res['warehouse'] = isWarehouseInitialized.value ? { x: warehouseX.value, y: warehouseY.value, angle: warehouseAngle.value, scale: warehouseScale.value } : null
+		res['shelf'] = isShelfInitialized.value ? { x: shelfX.value, y: shelfY.value, angle: shelfAngle.value, scale: shelfScale.value } : null
+		res['nonOperatingArea'] = isNonOperatingInitialized.value ? { x: nonOperatingX.value, y: nonOperatingY.value, width: nonOperatingWidth.value, height: nonOperatingHeight.value } : null
 		res['vertices'] = props.vertices
 		res['width'] = canvasWidth.value
 		res['height'] = canvasHeight.value
@@ -734,7 +935,10 @@
 		exportImage: exportImage,
 		get3dData: get3dData,
 		addDoor: handleAddDoor,
-		deleteActiveDoor: handleDeleteActiveDoor
+		addWarehouse: handleAddWarehouse,
+		addShelf: handleAddShelf,
+		addNonOperating: handleAddNonOperating,
+		deleteSelected: handleDeleteSelected
 	})
 </script>
 
