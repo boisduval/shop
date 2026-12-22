@@ -9,7 +9,7 @@
     "quickapp" : {},
     /* 小程序特有相关 */
     "mp-weixin" : {
-        "requiredPrivateInfos" : ["getLocation"],
+        "requiredPrivateInfos" : [ "getLocation" ],
         "permission" : {
             "scope.userLocation" : {
                 "desc" : "用于在室外绘图中标注本次勘验位置，随导出图片保存"
