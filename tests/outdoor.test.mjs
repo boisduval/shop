@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { compassCorner, renderMap, layout, makeRoad, transformRoad, place, roadAt, roadTypes, formatDistance } from '../utils/outdoor.ts'
+
+test('compass priority is top left, top right, bottom left, bottom right', () => {
+	const blocked = []
+	for (const [right,bottom] of [[false,false],[true,false],[false,true],[true,true]]) {
+		const corner = compassCorner(makeRoad(0),[],blocked)
+		assert.deepEqual([corner.x > 200,corner.y > 200],[right,bottom])
+		blocked.push(corner)
+	}
+})
+
+test('compass and coordinates share a corner clear of L roads, markers and labels', () => {
+	const road = makeRoad(3)
+	const right = compassCorner(road,[],[])
+	assert.ok(right.x > 200 && right.y < 200)
+	const left = compassCorner(transformRoad(road,0,true,false),[],[])
+	assert.ok(left.x < 200 && left.y < 200)
+	const bottom = compassCorner(makeRoad(0),[left],[right])
+	assert.ok(bottom.y > 200)
+	assert.notEqual(compassCorner(makeRoad(0),[left,bottom],[right]).x,bottom.x)
+})
+
+test('a diagonal crossroad gets a readable single-line coordinate overlay', () => {
+	const calls = []
+	const ctx = new Proxy({measureText:()=>({width:70})}, { get: (o,key) => o[key] ?? ((...args) => calls.push([key,...args])) })
+	const coords = '106.266000, 38.471300'
+	renderMap(ctx,transformRoad(makeRoad(0),45,false,false),[],[],coords,-1)
+	const north = calls.findIndex(c => c[1] === '北')
+	assert.ok(north > calls.findLastIndex(c => c[0] === 'stroke'))
+	assert.ok(calls.slice(0,north).some(c => c[0] === 'arcTo'))
+	assert.equal(calls.filter(c => c[1] === coords).length,1)
+})
+
+test('rotation and screen-axis flips preserve editable segments on all five roads', () => {
+	for (const type of roadTypes.keys()) {
+		const source = makeRoad(type)
+		source[0].name = '长安街'
+		for (const degrees of [0,1,37,45,90,135,180,270,359]) {
+			const rotated = transformRoad(source,degrees,false,false)
+			const x = transformRoad(source,-degrees,true,false)
+			const y = transformRoad(source,-degrees,false,true)
+			rotated.forEach((segment,i) => {
+				for (const key of ['from','to','label']) {
+					const p = segment[key]
+					assert.ok(Math.hypot(x[i][key].x-(400-p.x),x[i][key].y-p.y)<1e-8)
+					assert.ok(Math.hypot(y[i][key].x-p.x,y[i][key].y-(400-p.y))<1e-8)
+				}
+			})
+			for (const road of [rotated,x,y,transformRoad(source,degrees,true,true)]) {
+				assert.equal(road[0].name,'长安街')
+				road.forEach((s,i) => assert.equal(roadAt(s.label,road),i))
+			}
+		}
+		assert.deepEqual(transformRoad(source,360,false,false),transformRoad(source,0,false,false))
+	}
+})
+
+test('rotated crossroad reaches the corners and bent roads stay connected', () => {
+	const cross = transformRoad(makeRoad(0),45,false,false)
+	for (const x of [0,400]) for (const y of [0,400]) assert.ok(roadAt({x,y},cross)>=0)
+	for (const type of [1,3,4]) {
+		const road = transformRoad(makeRoad(type),73,true,false)
+		for (let i=1;i<road.length;i++) assert.deepEqual(road[i-1].to,road[i].from)
+	}
+})
+
+test('distances are nonnegative with two decimal places', () => {
+	for (const [input, expected] of [['0','0.00'],['12','12.00'],['.5','0.50'],['001.09','1.09']]) {
+		assert.equal(formatDistance(input), expected)
+	}
+	for (const input of ['', '.', '-1', '1.234', '1米', '1e3', '1..2']) assert.equal(formatDistance(input), null)
+})
+
+test('selection scales around the marker center and export keeps normal size', () => {
+	const calls = []
+	const ctx = new Proxy({}, { get: (_,key) => (...args) => calls.push([key,...args]) })
+	const marker = { kind:'医院', x:123, y:234 }
+	renderMap(ctx, [], [marker], [], '', 0)
+	const i = calls.findIndex(([key]) => key === 'scale')
+	assert.deepEqual(calls.slice(i-1,i+1), [['translate',123,234],['scale',1.2,1.2]])
+	assert.deepEqual(calls.filter(([key]) => key === 'arc').map(call => call.slice(1,4)), [[0,0,19],[0,0,14]])
+	assert.ok(calls.some(([key,x,y]) => key === 'lineTo' && x === 0 && y === 25))
+	calls.length = 0
+	renderMap(ctx, [], [marker], [], '', -1)
+	assert.ok(!calls.some(([key]) => key === 'scale'))
+	assert.equal(calls.filter(([key]) => key === 'arc').length, 1)
+})
+
+test('all five roads have independently editable, hittable segments', () => {
+	assert.equal(roadTypes.length, 5)
+	for (const type of roadTypes.keys()) {
+		const road = makeRoad(type)
+		road.forEach((segment, i) => {
+			assert.equal(roadAt(segment.label, road), i)
+			segment.name = String(i)
+		})
+		assert.equal(new Set(road.map(s => s.name)).size, road.length)
+		assert.notEqual(makeRoad(type)[0].name, '0')
+	}
+})
+
+test('mixed markers have distinct positions and unobstructed shop labels', () => {
+	for (const type of roadTypes.keys()) {
+		const road = makeRoad(type)
+		const markers = [{ kind:'被勘验店铺', x:85, y:115, name:'', distance:'' }]
+		for (const kind of ['医院','学校',...Array(6).fill('附近店铺')]) {
+			const marker = place(markers, { kind, name:'附近便利店', distance:'70' }, road)
+			assert.ok(marker)
+			markers.push(marker)
+		}
+		const labels = layout(markers, road)
+		assert.equal(labels.length, 6)
+		for (const b of labels) {
+			assert.ok(b.x >= b.w/2 && b.x <= 400-b.w/2 && b.y >= b.h/2 && b.y <= 400-b.h/2)
+			for (const m of markers) {
+				assert.ok(Math.abs(m.x-b.x) >= b.w/2+15 || Math.abs(m.y-b.y) >= b.h/2+15)
+			}
+		}
+		assert.equal(layout([...markers, markers[0]], road), null)
+	}
+})

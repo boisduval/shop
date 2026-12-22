@@ -1,14 +1,489 @@
 <template>
-	<view class="page-container">
+	<view class="page">
+		<view class="board">
+			<canvas id="outdoor" canvas-id="outdoor" class="map" :style="{width:side+'px',height:side+'px'}" :disable-scroll="true"
+				@touchstart="start" @touchmove="move" @touchend="end" @touchcancel="cancel"></canvas>
+			<view class="row legend">
+				<view v-for="item in legend" :key="item.name" class="row legend-item"
+					:class="{ hidden: hiddenKinds.includes(item.name) }" @tap="toggleSeries(item.name)">
+					<view class="dot" :style="{ backgroundColor: item.color }"></view>
+					<text class="small">{{ item.name }}</text>
+				</view>
+			</view>
+		</view>
+		<scroll-view class="scroll" :scroll-y="true">
+			<view class="tools">
+				<view class="row header">
+					<view v-for="(tab,i) in tabs" :key="tab" class="tab" @tap="switchTab(i)">
+						<text class="title" :class="{ blue: panel == i }">{{ tab }}</text>
+						<view v-if="panel == i" class="underline"></view>
+					</view>
+					<text class="hint">{{ hint }}</text>
+				</view>
+				<view v-if="panel == 0" class="row options">
+					<view v-for="(name,i) in types" :key="name" :aria-label="name" class="option road-option" :class="{ active: type == i }" @tap="changeRoad(i)">
+						<image class="road" :src="'/static/road-'+i+'.svg'" mode="aspectFit"></image>
+					</view>
+				</view>
+				<view v-else class="row options">
+					<view v-for="k in kinds" :key="k" class="option" :class="{ active: kind == k }" @tap="choose(k)">
+						<view v-if="k == '附近店铺'" class="dot nearby symbol"></view>
+						<text v-if="k == '医院'" class="hospital symbol">+</text>
+						<image v-if="k == '学校'" class="school symbol" src="/static/school.svg"></image>
+						<text class="caption" :class="{ blue: kind == k }">{{ k }}</text>
+					</view>
+				</view>
+				<view v-if="panel == 0" class="row transforms">
+					<view class="flip-group">
+						<text class="tool-label">翻转</text>
+						<view class="row">
+							<view class="flip flip-first" aria-label="竖直翻转" hover-class="pressed" @tap="flip(false)">
+								<image class="flip-icon vertical" src="/static/flip.svg" mode="aspectFit"></image>
+							</view>
+							<view class="flip" aria-label="水平翻转" hover-class="pressed" @tap="flip(true)">
+								<image class="flip-icon" src="/static/flip.svg" mode="aspectFit"></image>
+							</view>
+						</view>
+					</view>
+					<view class="rotation">
+						<text class="tool-label">旋转角度</text>
+						<view class="row control">
+							<text class="step" aria-label="减少一度" hover-class="pressed" @tap="step(-1)">−</text>
+							<view class="row angle-field">
+								<input class="angle" type="number" aria-label="旋转角度" :value="angle" @input="inputAngle($event.detail.value)" @blur="finishAngle" />
+								<text class="small">°</text>
+							</view>
+							<text class="step" aria-label="增加一度" hover-class="pressed" @tap="step(1)">+</text>
+						</view>
+					</view>
+				</view>
+				<view v-else class="row actions">
+					<view class="btn add" hover-class="pressed" @tap="add"><text class="blue action">＋ 添加{{ kind }}</text></view>
+					<view class="btn" :class="{ danger: selected > 0 }" hover-class="pressed" @tap="remove">
+						<uni-icons type="trash" size="17" :color="selected > 0 ? '#d53838' : '#94a3b8'"></uni-icons>
+						<text class="action muted" :class="{ red: selected > 0 }"> 删除选中</text>
+					</view>
+				</view>
+			</view>
+		</scroll-view>
+		<app-footer :steps="['室外绘图']" :active-step="0" :show-reset="true" submit-label="导出图片"
+			@home="home" @reset="resetCanvas" @submit="exportImage"></app-footer>
+		<view v-if="dialogMode != ''" class="editor-mask">
+			<view class="editor-dialog">
+				<text class="title">{{ dialogTitle }}</text>
+				<view class="row editor-field">
+					<input v-if="dialogMode != 'distance'" class="editor-input" type="text" :placeholder="'请输入'+dialogTitle" :focus="true"
+						:value="nameInput" :cursor-spacing="100" :confirm-type="dialogMode == 'name' ? 'next' : 'done'"
+						@input="nameInput = $event.detail.value" @confirm="confirmDialog" />
+					<input v-else class="editor-input" type="digit" placeholder="请输入距离" :focus="true"
+						:value="distanceInput" :cursor-spacing="100" confirm-type="done"
+						@input="distanceInput = $event.detail.value" @confirm="confirmDialog" />
+					<text v-if="dialogMode == 'distance'" class="small">米</text>
+				</view>
+				<view class="row actions">
+					<view class="btn" @tap="dialogMode = ''"><text class="action">取消</text></view>
+					<view class="btn add" @tap="confirmDialog"><text class="action blue">{{ dialogMode == 'name' ? '下一步' : '确定' }}</text></view>
+				</view>
+			</view>
+		</view>
 	</view>
 </template>
 
 <script setup lang="uts">
+import { computed, ref, getCurrentInstance } from 'vue'
+import { Marker, makeRoad, transformRoad, roadTypes, layout, place, renderMap, roadAt, formatDistance } from '../../utils/outdoor'
+
+const instance = getCurrentInstance()!.proxy
+const types = roadTypes
+const tabs = ['道路','标记']
+const panel = ref(0)
+const windowInfo = uni.getWindowInfo()
+// Reserve the legend, tool panel and safe area. Only the tools scroll on short screens.
+const available = windowInfo.windowHeight - (windowInfo.safeAreaInsets?.bottom ?? 0) - 360
+const side = Math.floor(Math.min(480,windowInfo.windowWidth-36,Math.max(235,available)))
+const type = ref(0)
+const legend = [
+	{ name:'被勘验店铺', color:'#f97316' },
+	{ name:'附近店铺', color:'#16a34a' },
+	{ name:'医院', color:'#e8443f' },
+	{ name:'学校', color:'#2f86dd' }
+]
+const hiddenKinds = ref<string[]>([])
+const kinds = legend.slice(1).map(item => item.name)
+const kind = ref(kinds[0])
+const angle = ref('0')
+const flipX = ref(false)
+const flipY = ref(false)
+const templateRoad = ref(makeRoad(0))
+const road = computed(() => transformRoad(templateRoad.value,Number(angle.value),flipX.value,flipY.value))
+function initialMarkers(): Marker[] {
+	return [{ kind:'被勘验店铺',x:85,y:115,name:'',distance:'' }]
+}
+const markers = ref<Marker[]>(initialMarkers())
+let labels = layout(markers.value,road.value)!
+const selected = ref(-1)
+const hint = computed(() => {
+	if (panel.value == 0) return types[type.value]+' · 双击路段改名'
+	if (selected.value < 0) return '拖动调整位置，点选后删除'
+	if (selected.value == 0) return '被勘验店铺仅可移动'
+	const marker = markers.value[selected.value]
+	if (marker.kind == '附近店铺') return '双击编辑 · '+marker.name
+	return '已选 · '+(marker.name || marker.kind)
+})
+function switchTab(i: number) {
+	panel.value = i
+	if (i == 0) {
+		selected.value = -1
+		draw()
+	}
+}
+let location = '未获取定位'
+let ctx: CanvasRenderingContext2D | null = null
+let scale = 1
+let exporting = false
+
+function tip(title: string) {
+	uni.showToast({ title,icon:'none' })
+}
+function home() {
+	uni.reLaunch({ url:'/pages/home/index' })
+}
+function toggleSeries(name: string) {
+	cancel()
+	if (hiddenKinds.value.includes(name)) {
+		hiddenKinds.value = hiddenKinds.value.filter(k => k != name)
+	} else {
+		hiddenKinds.value.push(name)
+		if (selected.value >= 0 && markers.value[selected.value].kind == name) selected.value = -1
+	}
+	draw()
+}
+function visible(m: Marker) {
+	return !hiddenKinds.value.includes(m.kind)
+}
+function paint(index: number) {
+	if (!ctx) return
+	const items = markers.value.filter(visible)
+	const focus = index < 0 ? -1 : items.indexOf(markers.value[index])
+	renderMap(ctx,road.value,items,labels,location,focus)
+}
+function draw() {
+	if (!exporting) paint(selected.value)
+}
+
+onReady(() => {
+	uni.createCanvasContextAsync({
+		id:'outdoor', component:instance!,
+		success:(context: CanvasContext) => {
+			ctx = context.getContext('2d')!
+			const canvas = ctx!.canvas
+			scale = 400/canvas.offsetWidth
+			canvas.width = 1200
+			canvas.height = 1200
+			ctx!.scale(3,3)
+			draw()
+		},
+		fail:() => tip('画布初始化失败')
+	})
+	// #ifdef MP-WEIXIN
+	wx.authorize({
+		scope:'scope.userLocation',
+		success:() => {
+			wx.getLocation({
+				type:'gcj02',
+				success:(res) => {
+					location = res.longitude.toFixed(6)+', '+res.latitude.toFixed(6)
+					draw()
+				},
+				fail:() => tip('定位不可用，可继续绘图')
+			})
+		},
+		fail:() => tip('未授权定位，可继续绘图')
+	})
+	// #endif
+})
+
+function changeRoad(i: number) {
+	if (type.value == i) return
+	resetRoad(i)
+}
+function resetCanvas() {
+	uni.showModal({
+		title:'重置画布？',
+		content:'将删除所有新增标记和标注，恢复默认十字路口和被勘验店铺的位置。本次定位会保留。',
+		confirmText:'重置',
+		confirmColor:'#d53838',
+		success:(res) => {
+			if (!res.confirm) return
+			cancel()
+			selected.value = -1
+			hiddenKinds.value = []
+			kind.value = kinds[0]
+			markers.value = initialMarkers()
+			editingShop = -1
+			editingSegment = -1
+			nameInput.value = ''
+			distanceInput.value = ''
+			resetRoad(0)
+		}
+	})
+}
+function resetRoad(i: number) {
+	type.value = i
+	templateRoad.value = makeRoad(i)
+	flipX.value = false
+	flipY.value = false
+	angle.value = '0'
+	refreshRoad()
+}
+function refreshRoad() {
+	// If a crowded scene cannot be rearranged, keep its valid leader positions.
+	labels = layout(markers.value,road.value) ?? labels
+	lastTarget = ''
+	draw()
+}
+function flip(horizontal: boolean) {
+	if (horizontal) flipX.value = !flipX.value
+	else flipY.value = !flipY.value
+	// A screen-axis reflection reverses the rotation applied after the template flip.
+	setAngle(-Number(angle.value))
+}
+function inputAngle(value: string) {
+	if (!/^\d*$/.test(value) || !Number.isFinite(Number(value))) return
+	angle.value = value
+	refreshRoad()
+}
+function finishAngle() {
+	setAngle(Number(angle.value))
+}
+function step(delta: number) {
+	setAngle(Number(angle.value)+delta)
+}
+function setAngle(degrees: number) {
+	angle.value = ((degrees%360+360)%360).toString()
+	refreshRoad()
+}
+function choose(k: string) {
+	kind.value = k
+	selected.value = -1
+	draw()
+}
+function insert(name: string, distance: string) {
+	const marker = place(markers.value,{ kind:kind.value,x:0,y:0,name,distance },road.value)
+	if (!marker) return tip('空间不足，请调整图标位置')
+	markers.value.push(marker)
+	hiddenKinds.value = hiddenKinds.value.filter(k => k != marker.kind)
+	labels = layout(markers.value,road.value)!
+	selected.value = markers.value.length-1
+	draw()
+}
+const dialogMode = ref('')
+let editingSegment = -1
+let editingShop = -1
+const dialogTitle = computed(() => {
+	if (dialogMode.value == 'road') return '道路名称'
+	return dialogMode.value == 'name' ? '店铺名称' : '距被勘验店铺的距离'
+})
+const nameInput = ref('')
+const distanceInput = ref('')
+function openShop(index: number) {
+	editingShop = index
+	nameInput.value = index < 0 ? '' : markers.value[index].name
+	distanceInput.value = index < 0 ? '' : markers.value[index].distance
+	dialogMode.value = 'name'
+}
+function confirmDialog() {
+	if (dialogMode.value == 'name' || dialogMode.value == 'road') {
+		nameInput.value = nameInput.value.trim()
+		if (!nameInput.value) return tip('请输入'+dialogTitle.value)
+		if (dialogMode.value == 'road') {
+			templateRoad.value[editingSegment].name = nameInput.value
+			dialogMode.value = ''
+			draw()
+			return
+		}
+		dialogMode.value = 'distance'
+		return
+	}
+	if (dialogMode.value != 'distance') return
+	const value = formatDistance(distanceInput.value)
+	if (value == null) return tip('距离须 ≥ 0，最多两位小数')
+	dialogMode.value = ''
+	if (editingShop < 0) return insert(nameInput.value,value)
+	const shop = markers.value[editingShop]
+	shop.name = nameInput.value
+	shop.distance = value
+	// Keep existing label bounds if a longer name cannot be placed at full width.
+	labels = layout(markers.value,road.value) ?? labels
+	draw()
+}
+function add() {
+	if (kind.value != '附近店铺') return insert('','')
+	openShop(-1)
+}
+function remove() {
+	const i = selected.value
+	if (i <= 0 || markers.value[i].kind != kind.value) return tip('请先点选要删除的'+kind.value)
+	lastTarget = ''
+	if (kind.value == '附近店铺') {
+		const index = markers.value.slice(0,i).filter(m => m.kind == kind.value).length
+		labels.splice(index,1)
+	}
+	markers.value.splice(i,1)
+	selected.value = -1
+	draw()
+}
+
+let dragging = -1
+let lastTarget = ''
+let lastTime = 0
+let origin = { x:0,y:0 }
+let dragOffset = { x:0,y:0 }
+let moved = false
+function start(e: TouchEvent) {
+	if (e.touches.length != 1) return cancel()
+	const t = e.touches[0]
+	origin = { x:t.x*scale,y:t.y*scale }
+	moved = false
+	dragging = markers.value.findIndex(m => visible(m) && Math.hypot(m.x-origin.x,m.y-origin.y)<20)
+	if (dragging >= 0) {
+		const marker = markers.value[dragging]
+		dragOffset = { x:marker.x-origin.x,y:marker.y-origin.y }
+	}
+	selected.value = dragging
+	if (dragging >= 0) panel.value = 1
+	if (dragging > 0) kind.value = markers.value[dragging].kind
+	draw()
+}
+function move(e: TouchEvent) {
+	if (e.touches.length != 1) return cancel()
+	const t = e.touches[0]
+	if (Math.hypot(t.x*scale-origin.x,t.y*scale-origin.y)<4) return
+	moved = true
+	const x = Math.round(t.x*scale+dragOffset.x)
+	const y = Math.round(t.y*scale+dragOffset.y)
+	if (dragging < 0 || x<16 || y<16 || x>384 || y>384) return
+	const next = markers.value.slice()
+	next[dragging] = { ...next[dragging], x,y }
+	const positions = layout(next,road.value)
+	if (positions) {
+		labels = positions
+		markers.value = next
+		draw()
+	}
+}
+function cancel() {
+	moved = true
+	dragging = -1
+	lastTarget = ''
+}
+function end() {
+	if (moved) return cancel()
+	const shop = dragging
+	dragging = -1
+	if (shop >= 0 && markers.value[shop].kind != '附近店铺') return cancel()
+	const i = shop >= 0 ? shop : roadAt(origin,road.value)
+	if (i < 0) return cancel()
+	const target = (shop >= 0 ? 'shop:' : 'road:') + i
+	const now = Date.now()
+	if (target == lastTarget && now-lastTime < 350) {
+		lastTarget = ''
+		if (shop >= 0) return openShop(shop)
+		editingSegment = i
+		nameInput.value = road.value[i].name
+		dialogMode.value = 'road'
+	} else {
+		lastTime = now
+		lastTarget = target
+	}
+}
+
+function exportImage() {
+	if (!ctx || exporting) return
+	exporting = true
+	paint(-1)
+	function finish() {
+		exporting = false
+		draw()
+	}
+	uni.createSelectorQuery().in(instance).select('#outdoor')
+		.fields({ node:true,size:true } as Record<string,any>).exec((res:any[]) => {
+			if (res.length == 0 || !res[0] || !res[0].node) {
+				finish()
+				return tip('无法获取画布')
+			}
+			uni.canvasToTempFilePath({
+				canvas:res[0].node,destWidth:1200,destHeight:1200,fileType:'png',
+				success:(file) => {
+					const path = file.tempFilePath
+					// #ifdef MP-WEIXIN
+					uni.saveImageToPhotosAlbum({
+						filePath:path,
+						success:() => tip('已保存到相册'),
+						fail:() => uni.previewImage({ urls:[path] })
+					})
+					// #endif
+					// #ifndef MP-WEIXIN
+					uni.previewImage({ urls:[path] })
+					// #endif
+				},
+				fail:() => tip('图片导出失败'),
+				complete:finish
+			},instance)
+		})
+}
 </script>
 
 <style>
-	.page-container {
-		width: 100%;
-		height: 100vh;
-	}
+.editor-mask { position:fixed; top:0; bottom:0; left:0; right:0; z-index:100; background-color:rgba(15,23,42,0.4); justify-content:center; align-items:center; }
+.editor-dialog { width:82%; max-width:340px; padding:20px; border-radius:18px; background-color:white; }
+.editor-field { margin:16px 3px 4px; padding:0 12px; border:1px solid #5385ff; border-radius:10px; }
+.editor-input { flex:1; height:44px; font-size:16px; }
+.page { height:100vh; background-color:#eaf2ff; background-image:linear-gradient(to bottom,#dcecff,#f2f7ff); padding:12px 12px calc(98px + env(safe-area-inset-bottom)); overflow:hidden; }
+.board { align-items:center; background-color:#eff5fb; border-radius:22px; padding:6px 6px 0; box-shadow:0 6px 20px rgba(45,80,130,0.08); }
+.map { border-radius:17px; overflow:hidden; background-color:#eff5fb; }
+.row { flex-direction:row; align-items:center; }
+.legend { height:42px; width:100%; max-width:460px; justify-content:space-around; }
+.legend-item { height:42px; padding:0 3px; }
+.hidden { opacity:0.36; }
+.small { font-size:12px; color:#40536c; }
+.dot { width:13px; height:13px; border-radius:8px; margin-right:4px; }
+.nearby { border:2px solid #16a34a; background-color:white; }
+.hospital { background-color:#e8443f; border-radius:10px; width:16px; height:16px; line-height:15px; font-size:16px; text-align:center; font-weight:bold; color:white; margin-right:4px; }
+.school { width:16px; height:16px; margin-right:4px; }
+.scroll { flex:1; margin-top:12px; }
+.tools { padding:0 9px 12px; background-color:rgba(255,255,255,0.88); border-radius:20px; }
+.header { height:46px; padding:0 6px; }
+.tab { height:44px; margin-right:20px; align-items:center; justify-content:center; }
+.title { font-weight:bold; font-size:16px; color:#65778e; }
+.underline { position:absolute; bottom:3px; height:3px; width:20px; border-radius:2px; background-color:#316afa; }
+.hint { flex:1; text-align:right; font-size:12px; color:#61758e; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.options { margin-top:6px; }
+.option { flex:1; height:66px; margin:0 3px; border-radius:13px; justify-content:center; align-items:center; background-color:#f3f6fb; border:1px solid transparent; }
+.active { background-color:#e7efff; border-color:#5385ff; }
+.road-option { height:46px; border-radius:11px; }
+.road { width:27px; height:23px; }
+.symbol { width:20px; height:20px; line-height:19px; border-radius:10px; margin-right:0; }
+.caption { font-size:11px; color:#465971; margin-top:5px; }
+.actions { margin-top:12px; }
+.btn { flex:1; height:40px; margin:0 3px; border-radius:12px; background-color:#f3f6fb; flex-direction:row; align-items:center; justify-content:center; }
+.transforms { margin:10px 3px 0; }
+.flip-group { flex:2; margin-right:16px; }
+.rotation { flex:3; }
+.tool-label { font-size:12px; font-weight:bold; color:#526782; line-height:18px; margin:0 0 5px 2px; }
+.control { height:40px; background-color:#f0f4fa; border-radius:12px; }
+.flip { flex:1; height:40px; align-items:center; justify-content:center; background-color:#f0f4fa; border-radius:12px; }
+.flip-first { margin-right:8px; }
+.flip-icon { width:23px; height:23px; }
+.vertical { transform:rotate(90deg); }
+.step { width:40px; line-height:40px; text-align:center; font-size:21px; color:#285bea; }
+.angle-field { flex:1; height:32px; padding:0 8px; background-color:white; border-radius:8px; }
+.angle { flex:1; text-align:center; font-size:15px; color:#243953; }
+.action { font-size:14px; font-weight:bold; }
+.add { background-color:#e7efff; }
+.danger { background-color:#ffefef; }
+.muted { color:#94a3b8; }
+.red { color:#d53838; }
+.blue { color:#285bea; font-weight:bold; }
+.pressed { opacity:0.65; }
 </style>
