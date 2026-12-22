@@ -171,19 +171,19 @@ export function drawCabinet(
 		ctx.rect(-22.5 * scale, -15 * scaleY, 45 * scale, 30 * scaleY)
 	} else if (type === 'l_shape') {
 		ctx.moveTo(-20.0 * scale, -15 * scale)
-		ctx.lineTo(20.0 * scale, -15 * scale)
-		ctx.lineTo(20.0 * scale, 0)
+		ctx.lineTo(-5.0 * scale, -15 * scale)
 		ctx.lineTo(-5.0 * scale, 0)
-		ctx.lineTo(-5.0 * scale, 15 * scale)
+		ctx.lineTo(20.0 * scale, 0)
+		ctx.lineTo(20.0 * scale, 15 * scale)
 		ctx.lineTo(-20.0 * scale, 15 * scale)
 		ctx.closePath()
 	} else if (type === 'l_shape_mirror') {
-		ctx.moveTo(20.0 * scale, -15 * scale)
-		ctx.lineTo(-20.0 * scale, -15 * scale)
+		ctx.moveTo(5.0 * scale, -15 * scale)
+		ctx.lineTo(20.0 * scale, -15 * scale)
+		ctx.lineTo(20.0 * scale, 15 * scale)
+		ctx.lineTo(-20.0 * scale, 15 * scale)
 		ctx.lineTo(-20.0 * scale, 0)
 		ctx.lineTo(5.0 * scale, 0)
-		ctx.lineTo(5.0 * scale, 15 * scale)
-		ctx.lineTo(20.0 * scale, 15 * scale)
 		ctx.closePath()
 	} else {
 		ctx.rect(-22.5 * scale, -15 * scale, 45 * scale, 30 * scale)
@@ -251,11 +251,6 @@ export function drawCabinet(
 		ctx.lineJoin = 'round'
 		ctx.lineWidth = Math.max(1, scale)
 		ctx.strokeStyle = '#754645'
-		trace(depthX, depthY)
-		ctx.fillStyle = '#D29B98'
-		ctx.fill()
-		ctx.strokeStyle = '#B57474'
-		ctx.stroke()
 
 		const rightFaceTop = type === 'default' ? top : (type === 'l_shape' ? 0 : top)
 		ctx.beginPath()
@@ -290,6 +285,19 @@ export function drawCabinet(
 			ctx.strokeStyle = '#754645'
 			ctx.stroke()
 		}
+		// 左 L 高柜右侧面（凹口内可见）
+		if (type === 'l_shape') {
+			ctx.beginPath()
+			ctx.moveTo(armX, top)
+			ctx.lineTo(armX + depthX, top + depthY)
+			ctx.lineTo(armX + depthX, depthY)
+			ctx.lineTo(armX, 0)
+			ctx.closePath()
+			ctx.fillStyle = '#D29B98'
+			ctx.fill()
+			ctx.strokeStyle = '#754645'
+			ctx.stroke()
+		}
 		trace()
 		ctx.fillStyle = color
 		ctx.fill()
@@ -309,7 +317,7 @@ export function drawCabinet(
 	ctx.shadowOffsetY = 1
 	if (labelText !== '货架') {
 		if (type === 'l_shape' || type === 'l_shape_mirror') {
-			ctx.fillText(labelText, 0, -7.5 * scale)
+			ctx.fillText(labelText, 0, 7.5 * scale)
 		} else {
 			ctx.fillText(labelText, 0, 0)
 		}
