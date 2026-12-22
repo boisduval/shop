@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>六种马路样式</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    background: #eef1f4;
+    color: #2b3138;
+    padding: 32px 20px 60px;
+  }
+  h1 { text-align: center; font-weight: 600; margin: 0 0 8px; }
+  .sub { text-align: center; color: #78828e; margin-bottom: 32px; font-size: 14px; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 28px;
+    max-width: 1180px;
+    margin: 0 auto;
+  }
+  .card {
+    background: #fff;
+    border-radius: 16px;
+    padding: 16px;
+    box-shadow: 0 6px 20px rgba(30, 40, 55, .08);
+  }
+  .card h2 {
+    font-size: 16px;
+    margin: 4px 2px 14px;
+    font-weight: 600;
+  }
+  .card h2 span { color: #9aa4b0; font-size: 13px; font-weight: 400; margin-left: 8px; }
+  canvas {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1 / 1;
+    display: block;
+    border-radius: 10px;
+    background: #dbe3d4;
+  }
+  @media (max-width: 900px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+  <h1>六种马路样式</h1>
+  <div class="sub">Canvas 绘制 · 每个正方形容器展示一种道路路口</div>
+  <div class="grid" id="grid"></div>
+
+<script>
+const SIZE = 400;
+const ROAD_W = 66;
+
+const shapes = [
+  { name: '十字路口',   en: 'Crossroad',        draw: drawCross },
+  { name: '阶梯弯',     en: 'Z-turn',           draw: drawOblique },
+  { name: '倒 T 路口',  en: 'Inverted T',       draw: drawInvertedT },
+  { name: 'T 路口',     en: 'T-junction',       draw: drawT },
+  { name: 'L 形弯道',   en: 'L-turn bend',      draw: drawL },
+  { name: '斜向分叉',   en: 'Angled fork',      draw: drawFork },
+];
+
+function path(ctx, pts) {
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+}
+
+/* 画一条马路：白色边线 + 沥青路面 */
+function road(ctx, pts, join = 'round') {
+  ctx.lineCap = 'round';
+  ctx.lineJoin = join;
+  ctx.setLineDash([]);
+  ctx.strokeStyle = '#f7f8f9';       // 路缘白色边线
+  ctx.lineWidth = ROAD_W + 10;
+  path(ctx, pts); ctx.stroke();
+  ctx.strokeStyle = '#59616b';       // 沥青路面
+  ctx.lineWidth = ROAD_W;
+  path(ctx, pts); ctx.stroke();
+}
+
+/* 多条道路分层绘制：先画全部白色边线，再画全部沥青，让沥青覆盖连接处的白边线 */
+function roadsLayered(ctx, paths, join = 'round') {
+  ctx.lineCap = 'round'; ctx.lineJoin = join; ctx.setLineDash([]);
+  ctx.strokeStyle = '#f7f8f9'; ctx.lineWidth = ROAD_W + 10;
+  paths.forEach(p => { path(ctx, p); ctx.stroke(); });   // 全部白边线
+  ctx.strokeStyle = '#59616b'; ctx.lineWidth = ROAD_W;
+  paths.forEach(p => { path(ctx, p); ctx.stroke(); });   // 全部沥青
+}
+
+/* 中心虚线 */
+function centerLine(ctx, pts, join = 'round') {
+  ctx.strokeStyle = 'rgba(255,255,255,.9)';
+  ctx.lineWidth = 3;
+  ctx.lineJoin = join;
+  ctx.lineCap = 'butt';             // 平头收尾，避免路口处出现圆头弧线
+  ctx.setLineDash([18, 16]);
+  path(ctx, pts); ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+/* 草地背景 */
+function ground(ctx) {
+  ctx.fillStyle = '#dbe3d4';
+  ctx.fillRect(0, 0, SIZE, SIZE);
+  ctx.fillStyle = 'rgba(120,150,110,.10)';
+  for (let i = 0; i < 220; i++) {
+    ctx.fillRect(Math.random() * SIZE, Math.random() * SIZE, 2, 2);
+  }
+}
+
+/* 1. 十字路口：中心为完整连通的沥青路面，交汇区无白色边线穿过 */
+function drawCross(ctx) {
+  const a = [[200,-20],[200,420]], b = [[-20,200],[420,200]];
+  roadsLayered(ctx, [a, b]);
+  // 中心虚线在交汇区留白，避免十字交叉
+  centerLine(ctx, [[200,-20],[200,162]]);
+  centerLine(ctx, [[200,238],[200,420]]);
+  centerLine(ctx, [[-20,200],[162,200]]);
+  centerLine(ctx, [[238,200],[420,200]]);
+}
+
+/* 2. 阶梯形路线：右上角开始 → 下 → 左(水平) → 下，直角连接 */
+function drawOblique(ctx) {
+  const p = [[310,-20],[310,200],[95,200],[95,420]];
+  road(ctx, p, 'miter');
+  // 拐角处留白
+  centerLine(ctx, [[310,-20],[310,188]]);
+  centerLine(ctx, [[298,200],[107,200]]);
+  centerLine(ctx, [[95,212],[95,420]]);
+}
+
+/* 3. 倒 T 路口：横路在下，竖路从上方接入；连接处无白色边线 */
+function drawInvertedT(ctx) {
+  const a = [[-20,300],[420,300]];   // 横路
+  const b = [[200,-20],[200,300]];   // 竖路
+  roadsLayered(ctx, [a, b], 'miter');   // 沥青覆盖竖路末端白边线
+  centerLine(ctx, [[200,-20],[200,262]]);
+  centerLine(ctx, a);   // 横路虚线贯通
+}
+
+/* 4. T 路口：横路在上，竖路从下方接入；连接处无白色边线 */
+function drawT(ctx) {
+  const a = [[-20,180],[420,180]];   // 横路
+  const b = [[200,180],[200,420]];   // 竖路
+  roadsLayered(ctx, [a, b], 'miter');
+  centerLine(ctx, a);   // 横路虚线贯通
+  centerLine(ctx, [[200,218],[200,420]]);
+}
+
+/* 5. L 形直角弯：从上垂直下来，直角转向后水平向右 */
+function drawL(ctx) {
+  const p = [[130,-20],[130,300],[420,300]];
+  road(ctx, p, 'miter');
+  // 拐角处留白
+  centerLine(ctx, [[130,-20],[130,288]]);
+  centerLine(ctx, [[142,300],[420,300]]);
+}
+
+/* 6. 斜向直角折线：两段直线相接（垂直下来 → 斜向右下） */
+function drawFork(ctx) {
+  const p = [[180,-20],[180,200],[420,390]];
+  road(ctx, p, 'miter');
+  // 折角处留白
+  centerLine(ctx, [[180,-20],[180,188]]);
+  centerLine(ctx, [[189,208],[420,390]]);
+}
+
+const grid = document.getElementById('grid');
+shapes.forEach((s, i) => {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.innerHTML = `<h2>${i + 1}. ${s.name}<span>${s.en}</span></h2>`;
+  const cv = document.createElement('canvas');
+  cv.width = SIZE; cv.height = SIZE;
+  card.appendChild(cv);
+  grid.appendChild(card);
+  const ctx = cv.getContext('2d');
+  ground(ctx);
+  s.draw(ctx);
+});
+</script>
+</body>
+</html>

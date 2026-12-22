@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>室外绘图 · 样式原型</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: linear-gradient(160deg, #e9eef6 0%, #d7dee9 100%);
+    color: #1f2733;
+    display: flex;
+    justify-content: center;
+    padding: 28px 12px 44px;
+  }
+  .app {
+    width: 100%;
+    max-width: 414px;
+    background: #ffffff;
+    border-radius: 24px;
+    overflow: hidden;
+    box-shadow: 0 22px 60px rgba(31, 45, 72, .20), 0 2px 8px rgba(31, 45, 72, .06);
+  }
+  .navbar {
+    height: 58px;
+    display: flex;
+    align-items: center;
+    padding: 0 14px;
+    background: linear-gradient(135deg, #3b82f6, #2563eb);
+  }
+  .back { width: 34px; height: 34px; font-size: 24px; color: #fff; line-height: 32px; text-align: center; border-radius: 50%; background: rgba(255,255,255,.16); }
+  .nav-title { flex: 1; text-align: center; font-size: 16px; font-weight: 600; color: #fff; letter-spacing: 1px; }
+  .nav-slot { width: 34px; }
+
+  .legend, .roadbar {
+    margin: 12px 14px 0;
+    padding: 12px 12px 13px;
+    background: #f6f8fc;
+    border: 1px solid #eef1f7;
+    border-radius: 14px;
+  }
+  .roadbar-title { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: #5b6678; margin-bottom: 11px; }
+  .roadbar-title::before { content: ""; width: 3px; height: 13px; border-radius: 2px; background: #3b82f6; }
+  .road-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .road-btn { border: 1px solid #e5e9f0; border-radius: 11px; padding: 8px 4px 7px; text-align: center; background: #fff; transition: all .15s ease; }
+  .road-btn.active { border-color: #3b82f6; background: #eef4ff; box-shadow: 0 2px 8px rgba(59,130,246,.18); }
+  .road-btn svg { display: block; margin: 0 auto; opacity: .85; }
+  .road-btn.active svg { opacity: 1; }
+  .road-btn span { font-size: 11px; color: #465166; }
+
+  .flipbar {
+    margin: 12px 14px 0;
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+    padding: 12px;
+    background: #f6f8fc;
+    border: 1px solid #eef1f7;
+    border-radius: 14px;
+  }
+  .flip-btn { height: 46px; border-radius: 11px; background: #fff; border: 1px solid #e5e9f0; display: flex; align-items: center; justify-content: center; transition: all .15s ease; }
+  .flip-btn:hover { border-color: #3b82f6; background: #eef4ff; }
+  .stepper { height: 46px; border-radius: 11px; background: #fff; border: 1px solid #e5e9f0; display: flex; align-items: center; justify-content: space-between; padding: 0 5px; }
+  .stepper .sp-btn { width: 30px; height: 32px; flex: none; border: none; border-radius: 8px; background: #f0f3f8; color: #465166; font-size: 18px; line-height: 1; display: flex; align-items: center; justify-content: center; }
+  .stepper .sp-val { width: 42px; height: 32px; border: 1px solid #e5e9f0; border-radius: 7px; text-align: center; font-size: 14px; font-weight: 600; color: #1f2733; background: #fbfcfe; }
+
+  .elementbar {
+    margin: 12px 14px 0;
+    padding: 12px;
+    background: #f6f8fc;
+    border: 1px solid #eef1f7;
+    border-radius: 14px;
+  }
+  .chip-row { display: flex; gap: 8px; margin-bottom: 10px; }
+  .chip { flex: 1; text-align: center; font-size: 12px; padding: 7px 0; border-radius: 8px; background: #fff; border: 1px solid #e5e9f0; color: #465166; }
+  .chip.active { border-color: #3b82f6; background: #eef4ff; color: #2563eb; font-weight: 600; }
+  .element-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .element-btn { height: 44px; border-radius: 11px; background: #fff; border: 1px solid #e5e9f0; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 13px; font-weight: 600; transition: all .15s ease; }
+  .element-btn.add { color: #2563eb; }
+  .element-btn.del { color: #e03131; }
+  .element-btn.add:hover { border-color: #3b82f6; background: #eef4ff; }
+  .element-btn.del:hover { border-color: #e03131; background: #fef0f0; }
+
+  .canvas-wrap {
+    position: relative;
+    margin: 14px 14px 0;
+    border: 1px solid #000000;
+    border-radius: 14px;
+    overflow: hidden;
+    background: #f4f5f7;
+    aspect-ratio: 1 / 1;
+  }
+  canvas { display: block; width: 100%; height: 100%; position: relative; z-index: 1; }
+
+  .compass {
+    position: absolute;
+    top: 4px; left: 4px;
+    width: 64px; height: 64px;
+    z-index: 0;
+  }
+  .coords {
+    position: absolute;
+    top: 55px; left: 4px;
+    z-index: 0;
+    font-size: 10px;
+    line-height: 1.2;
+    color: #465166;
+    text-shadow: 0 1px 2px rgba(255,255,255,.9);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .legend-grid { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #3d485c; white-space: nowrap; flex: 1; justify-content: center; }
+  .dot-solid { width: 15px; height: 15px; border-radius: 50%; background: #e8603c; border: 1.5px solid #fff; box-shadow: 0 0 0 1px #e8603c; flex: none; }
+  .dot-hollow { width: 15px; height: 15px; border-radius: 50%; background: #fff; border: 2px solid #2f7de1; flex: none; }
+  .lg-ic { width: 18px; height: 18px; flex: none; }
+
+  .footer { padding: 16px 14px 22px; }
+  .export-btn {
+    width: 100%; height: 48px;
+    border: none; border-radius: 14px;
+    background: linear-gradient(135deg, #3b82f6, #2563eb); color: #fff;
+    font-size: 15px; font-weight: 600;
+    letter-spacing: 1px;
+    box-shadow: 0 8px 18px rgba(37, 99, 235, .32);
+    transition: transform .15s ease, box-shadow .15s ease;
+  }
+  .export-btn:hover { transform: translateY(-2px); box-shadow: 0 11px 24px rgba(37, 99, 235, .40); }
+</style>
+</head>
+<body>
+  <div class="app">
+    <div class="navbar">
+      <div class="back">‹</div>
+      <div class="nav-title">室外绘图</div>
+      <div class="nav-slot"></div>
+    </div>
+
+    <div class="canvas-wrap">
+      <canvas id="map"></canvas>
+      <div class="compass">
+        <svg width="64" height="64" viewBox="0 0 64 64">
+          <text x="38" y="24" text-anchor="start" font-size="12" font-weight="700" fill="#9a9a9a">北</text>
+          <path d="M32 14 L34 30 L50 32 L34 34 L32 50 L30 34 L14 32 L30 30 Z" fill="#9a9a9a"/>
+          <circle cx="32" cy="32" r="3" fill="#ffffff"/>
+        </svg>
+      </div>
+      <div class="coords">106.2660, 38.4713</div>
+    </div>
+
+    <div class="legend">
+      <div class="legend-grid">
+        <div class="legend-item"><span class="dot-solid"></span>被勘验店铺</div>
+        <div class="legend-item"><span class="dot-hollow"></span>附近店铺</div>
+        <div class="legend-item">
+          <svg class="lg-ic" viewBox="0 0 18 18"><circle cx="9" cy="9" r="8" fill="#e8443f"/><path d="M9 4.5v9M4.5 9h9" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/></svg>
+          医院
+        </div>
+        <div class="legend-item">
+          <svg class="lg-ic" viewBox="0 0 18 18"><circle cx="9" cy="9" r="8" fill="#2f86dd"/><path d="M9 4.2 14.2 7 9 9.8 3.8 7 9 4.2Z" fill="#fff"/><path d="M5.6 8.4v2.6c0 1.1 1.5 2 3.4 2s3.4-.9 3.4-2V8.4" fill="none" stroke="#fff" stroke-width="1.1"/></svg>
+          学校
+        </div>
+      </div>
+    </div>
+
+    <div class="roadbar">
+      <div class="roadbar-title">道路类型</div>
+      <div class="road-grid">
+        <div class="road-btn active">
+          <svg width="24" height="20" viewBox="0 0 40 34"><g fill="none" stroke="#59616b" stroke-width="3"><path d="M20 2 V32"/><path d="M2 17 H38"/></g></svg>
+        </div>
+        <div class="road-btn">
+          <svg width="24" height="20" viewBox="0 0 40 34"><path d="M2 8 H20 V26 H38" fill="none" stroke="#59616b" stroke-width="3"/></svg>
+        </div>
+        <div class="road-btn">
+          <svg width="24" height="20" viewBox="0 0 40 34"><g fill="none" stroke="#59616b" stroke-width="3"><path d="M2 8 H38"/><path d="M20 8 V32"/></g></svg>
+        </div>
+        <div class="road-btn">
+          <svg width="24" height="20" viewBox="0 0 40 34"><path d="M10 2 V26 H38" fill="none" stroke="#59616b" stroke-width="3"/></svg>
+        </div>
+        <div class="road-btn">
+          <svg width="24" height="20" viewBox="0 0 40 34"><g fill="none" stroke="#59616b" stroke-width="3"><path d="M20 2 V17"/><path d="M20 17 L38 32"/></g></svg>
+        </div>
+      </div>
+    </div>
+
+    <div class="flipbar">
+      <div class="flip-btn" title="竖直翻转">
+        <svg width="24" height="24" viewBox="0 0 24 24">
+          <line x1="4" y1="12" x2="20" y2="12" stroke="#9aa4b2" stroke-width="1.4" stroke-dasharray="3 3"/>
+          <path d="M9 4 L12 8 L15 4 Z" fill="#59616b"/>
+          <path d="M9 20 L12 16 L15 20 Z" fill="#59616b"/>
+        </svg>
+      </div>
+      <div class="flip-btn" title="水平翻转">
+        <svg width="24" height="24" viewBox="0 0 24 24">
+          <line x1="12" y1="3" x2="12" y2="21" stroke="#9aa4b2" stroke-width="1.4" stroke-dasharray="3 3"/>
+          <path d="M4 9 L8 12 L4 15 Z" fill="#59616b"/>
+          <path d="M20 9 L16 12 L20 15 Z" fill="#59616b"/>
+        </svg>
+      </div>
+      <div class="stepper" title="旋转角度">
+        <button class="sp-btn" type="button">−</button>
+        <input class="sp-val" type="text" value="0" readonly>
+        <button class="sp-btn" type="button">+</button>
+      </div>
+    </div>
+
+    <div class="elementbar">
+      <div class="roadbar-title">图标元素</div>
+      <div class="chip-row">
+        <div class="chip active">附近店铺</div>
+        <div class="chip">医院</div>
+        <div class="chip">学校</div>
+      </div>
+      <div class="element-grid">
+        <div class="element-btn add">
+          <svg width="18" height="18" viewBox="0 0 24 24"><path d="M12 5 V19 M5 12 H19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+          <span>添加</span>
+        </div>
+        <div class="element-btn del">
+          <svg width="18" height="18" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7 H20"/><path d="M9 7 V4 H15 V7"/><path d="M6 7 L7 20 H17 L18 7"/><path d="M10 11 V16 M14 11 V16"/></g></svg>
+          <span>删除</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <button class="export-btn">导出图片</button>
+    </div>
+  </div>
+
+<script>
+(function () {
+  const cv = document.getElementById('map');
+  const ctx = cv.getContext('2d');
+  const SIZE = 400;
+  const ROAD_W = 66;
+  const ASPHALT = '#59616b';
+  cv.width = SIZE * 2;
+  cv.height = SIZE * 2;
+  ctx.scale(2, 2);
+
+  function path(pts) {
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  }
+  function roadsLayered(paths) {
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.setLineDash([]);
+    ctx.strokeStyle = '#f7f8f9'; ctx.lineWidth = ROAD_W + 10;
+    paths.forEach(p => { path(p); ctx.stroke(); });
+    ctx.strokeStyle = ASPHALT; ctx.lineWidth = ROAD_W;
+    paths.forEach(p => { path(p); ctx.stroke(); });
+  }
+  function centerLine(pts) {
+    ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 3;
+    ctx.lineCap = 'butt'; ctx.setLineDash([18, 16]);
+    path(pts); ctx.stroke(); ctx.setLineDash([]);
+  }
+  function ground() {
+    ctx.clearRect(0, 0, SIZE, SIZE);
+  }
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  ground();
+
+  const v = [[200, -20], [200, 420]];
+  const h = [[-20, 200], [420, 200]];
+  roadsLayered([v, h]);
+  centerLine([[200, -20], [200, 162]]);
+  centerLine([[200, 238], [200, 420]]);
+  centerLine([[-20, 200], [162, 200]]);
+  centerLine([[238, 200], [420, 200]]);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '600 17px "PingFang SC", sans-serif';
+  const nameV = '兴庆街';
+  for (let i = 0; i < nameV.length; i++) {
+    const cy = 70 + i * 24;
+    ctx.fillStyle = ASPHALT;
+    roundRect(200 - 13, cy - 12, 26, 24, 4); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillText(nameV[i], 200, cy);
+  }
+  ctx.fillStyle = ASPHALT;
+  roundRect(96 - 56, 200 - 13, 112, 26, 4); ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.fillText('建设北二路', 96, 200);
+
+  function label(ix, iy, bx, by, bw, text) {
+    const cx = bx + bw / 2, cy = by + 13;
+    const dx = ix - cx, dy = iy - cy;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len, uy = dy / len;
+    const stop = len - 15;
+    const ax = cx + ux * stop, ay = cy + uy * stop;
+    ctx.strokeStyle = 'rgba(70,81,102,.6)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ax, ay); ctx.stroke();
+    const head = 6, px = -uy, py = ux;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(ax - ux * head + px * head * 0.5, ay - uy * head + py * head * 0.5);
+    ctx.lineTo(ax - ux * head - px * head * 0.5, ay - uy * head - py * head * 0.5);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    roundRect(bx, by, bw, 26, 5); ctx.fill();
+    ctx.fillStyle = '#1f2733'; ctx.font = '12px "PingFang SC", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, cx, cy);
+  }
+  function solidDot(x, y) {
+    ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2);
+    ctx.fillStyle = '#e8603c'; ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+  }
+  function hollowDot(x, y) {
+    ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff'; ctx.fill();
+    ctx.strokeStyle = '#2f7de1'; ctx.lineWidth = 2.5; ctx.stroke();
+  }
+  function hospital(x, y) {
+    const g = ctx.createRadialGradient(x - 4, y - 5, 2, x, y, 15);
+    g.addColorStop(0, '#ff7b76'); g.addColorStop(1, '#e03131');
+    ctx.beginPath(); ctx.arc(x, y, 14, 0, Math.PI * 2);
+    ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(x - 2.5, y - 8, 5, 16);
+    ctx.fillRect(x - 8, y - 2.5, 16, 5);
+  }
+  function school(x, y) {
+    const g = ctx.createRadialGradient(x - 4, y - 5, 2, x, y, 15);
+    g.addColorStop(0, '#74b9ff'); g.addColorStop(1, '#1971c2');
+    ctx.beginPath(); ctx.arc(x, y, 14, 0, Math.PI * 2);
+    ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.moveTo(x, y - 7); ctx.lineTo(x + 9, y - 2); ctx.lineTo(x, y + 3); ctx.lineTo(x - 9, y - 2);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x - 5, y + 2); ctx.lineTo(x - 5, y + 6);
+    ctx.quadraticCurveTo(x, y + 9, x + 5, y + 6); ctx.lineTo(x + 5, y + 2);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.moveTo(x + 9, y - 2); ctx.lineTo(x + 9, y + 5); ctx.stroke();
+  }
+
+  solidDot(140, 90);
+  label(140, 90, 16, 77, 112, '聚客超市（主体）');
+
+  hollowDot(140, 124);
+  label(140, 124, 16, 111, 112, '生鲜超市 · 70米');
+
+  hollowDot(140, 300);
+  label(140, 300, 16, 287, 112, '便民超市 · 50米');
+
+  hospital(272, 62);
+  label(272, 62, 292, 49, 96, '中心医院');
+
+  school(272, 300);
+  label(272, 300, 292, 287, 96, '育英小学');
+})();
+</script>
+</body>
+</html>
