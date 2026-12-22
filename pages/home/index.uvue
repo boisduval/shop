@@ -1,13 +1,11 @@
 <template>
 	<view class="page-container">
-		<image class="bg-image" src="https://gitee.com/wafaa/my-assets/raw/main/home-bg-3x.jpg" mode="aspectFill"></image>
-
 		<scroll-view class="content-scroll" :scroll-y="true">
 			<view class="content-inner">
 				<view class="hero">
 					<text class="hero-title">零售许可现场勘验</text>
 					<text class="hero-title">智能小助手</text>
-					<text class="hero-subtitle"><text class="hero-accent">室内</text> / <text class="hero-accent">室外</text>绘图，快速完成现场勘验</text>
+					<text class="hero-subtitle"><text class="hero-accent">室内</text> / <text class="hero-accent">室外</text> 绘图，快速完成现场勘验</text>
 				</view>
 
 				<view class="menu-list">
@@ -52,19 +50,13 @@
 		display: flex;
 		flex-direction: column;
 		height: 100vh;
+		background-color: #e2f2ff;
+		background-image: linear-gradient(to bottom, #c6e6ff, #eff8ff);
 		overflow: hidden;
 	}
 
-	.bg-image {
-		position: absolute;
-		top: 0;
-		left: 0;
-		width: 100%;
-		height: 100%;
-		z-index: -1;
-	}
-
 	.content-scroll {
+		position: relative;
 		display: flex;
 		flex: 1;
 		flex-direction: column;
@@ -73,7 +65,7 @@
 	.content-inner {
 		display: flex;
 		flex-direction: column;
-		padding-top: calc(var(--status-bar-height) + 100px);
+		padding-top: calc(var(--status-bar-height) + 64px);
 		padding-left: 20px;
 		padding-right: 20px;
 		padding-bottom: calc(32px + env(safe-area-inset-bottom));
@@ -86,7 +78,7 @@
 	}
 
 	.hero-title {
-		font-size: 26px;
+		font-size: 30px;
 		font-style: italic;
 		font-weight: bold;
 		color: var(--text-primary);
@@ -94,10 +86,10 @@
 	}
 
 	.hero-subtitle {
-		font-size: 14px;
+		font-size: 16px;
 		font-weight: 500;
 		color: var(--text-primary);
-		margin-top: 12px;
+		margin-top: 16px;
 	}
 
 	.hero-accent {
@@ -120,7 +112,7 @@
 		height: 126px;
 		padding: 0 14px 0 22px;
 		overflow: visible;
-		background-color: rgba(255, 255, 255, 0.25);
+		background-color: rgba(255, 255, 255, 0.15);
 		backdrop-filter: blur(12px);
 		border-radius: 18px;
 		border: 1px solid rgba(255, 255, 255, 0.6);
