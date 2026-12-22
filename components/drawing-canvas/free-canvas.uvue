@@ -16,7 +16,6 @@
 				:cabinet-style="cabinetStyle"
 				:zoom="currentViewport.zoom"
 				:free-viewport="true"
-				:viewport-gesture-blocked="!isClosed"
 				:pan-x="currentViewport.panX"
 				:pan-y="currentViewport.panY"
 				@selection-change="onSelectionChange"
@@ -140,7 +139,6 @@
 
 	const onViewportChange = (viewport: Viewport) => {
 		focusedViewport.value = viewport
-		redraw()
 	}
 
 	// Status tip text helper
@@ -191,6 +189,8 @@
 			viewportStartZoom.value = currentViewport.value.zoom
 			viewportStartPanX.value = currentViewport.value.panX
 			viewportStartPanY.value = currentViewport.value.panY
+			// 双指缩放由本组件处理，base 不再做物体命中
+			baseCanvasRef.value?.$callMethod('setFreeTouchConsumed', true)
 			return
 		}
 		if (isClosed.value && e.touches.length === 1) {
@@ -208,13 +208,25 @@
 					break
 				}
 			}
-			if (!hitVertex) {
-				isPanningViewport.value = true
-				viewportStartX.value = touchX
-				viewportStartY.value = touchY
-				viewportStartPanX.value = currentViewport.value.panX
-				viewportStartPanY.value = currentViewport.value.panY
-				return
+			if (hitVertex) {
+				// 顶点拖拽由本组件处理
+				baseCanvasRef.value?.$callMethod('setFreeTouchConsumed', true)
+			} else {
+				// 未命中顶点时先问 base 是否命中门/烟柜/仓库/货架/非经营区域，
+				// 命中则交给 base 拖动物体，未命中才平移视口
+				let hitObject = false
+				if (baseCanvasRef.value != null) {
+					hitObject = baseCanvasRef.value!.$callMethod('hitTestObject', touchX, touchY) as boolean
+				}
+				if (!hitObject) {
+					isPanningViewport.value = true
+					viewportStartX.value = touchX
+					viewportStartY.value = touchY
+					viewportStartPanX.value = currentViewport.value.panX
+					viewportStartPanY.value = currentViewport.value.panY
+					baseCanvasRef.value?.$callMethod('setFreeTouchConsumed', true)
+					return
+				}
 			}
 		}
 		if (e.touches.length === 0) return
@@ -430,7 +442,7 @@
 			if (shouldClose && points.value.length >= 3) {
 				isClosed.value = true
 				tempEndPoint.value = null
-				focusedViewport.value = fitViewportToPoints(points.value, canvasWidth.value, canvasHeight.value, 40.0)
+				focusedViewport.value = fitViewportToPoints(points.value, canvasWidth.value, canvasHeight.value, 32.0)
 				emit('update:area', Math.round(calculateArea() * 100) / 100)
 			} else {
 				points.value.push(endPtVirtual)
@@ -489,7 +501,7 @@
 	const closeShape = () => {
 		if (points.value.length < 3) return
 		isClosed.value = true
-		focusedViewport.value = fitViewportToPoints(points.value, canvasWidth.value, canvasHeight.value, 40.0)
+		focusedViewport.value = fitViewportToPoints(points.value, canvasWidth.value, canvasHeight.value, 32.0)
 		tempEndPoint.value = null
 		snappedGuide.value = null
 		emit('update:area', Math.round(calculateArea() * 100) / 100)
@@ -730,7 +742,7 @@
 	.status-tip {
 		font-size: 11px;
 		color: #94A3B8;
-		margin-bottom: 8px;
+		margin: 8px 0;
 		text-align: center;
 	}
 

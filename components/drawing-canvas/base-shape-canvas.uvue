@@ -19,9 +19,9 @@
 
 <script setup lang="uts">
 	import { ref, watch, nextTick, PropType, getCurrentInstance, onMounted } from 'vue'
-	import { Point, generateWallSegments, snapDoorToWall, drawDoor, drawCabinet, drawLegends, COLOR_CABINET, COLOR_WAREHOUSE, COLOR_NON_OPERATING_FILL, COLOR_NON_OPERATING_STROKE } from '../../utils/canvasUtils'
+	import { Point, generateWallSegments, snapDoorToWall, drawDoor, drawCabinet, drawLegends, COLOR_CABINET, COLOR_WAREHOUSE, COLOR_NON_OPERATING_STROKE } from '../../utils/canvasUtils'
 	import { fitViewportToPoints } from '../../utils/freeCanvasUtils'
-	import { getDoorRotationHandlePos, calculateDoorScaleAndPos, calculateCabinetScaleAndPos } from '../../utils/controlUtils'
+	import { getDoorRotationHandlePos, calculateDoorScaleAndPos, calculateCabinetScaleAndPos, calculateFreeRectScaleAndPos } from '../../utils/controlUtils'
 
 	export interface Door {
 		x: number
@@ -81,14 +81,10 @@
 		freeViewport: {
 			type: Boolean,
 			default: false
-		},
-		viewportGestureBlocked: {
-			type: Boolean,
-			default: false
 		}
 	})
 
-	const emit = defineEmits(['canvas-touchstart', 'canvas-touchmove', 'canvas-touchend', 'selection-change', 'viewport-change', 'focus-content'])
+	const emit = defineEmits(['canvas-touchstart', 'canvas-touchmove', 'canvas-touchend', 'selection-change', 'viewport-change'])
 	const emitSelectionChange = () => emit('selection-change', activeObjectType.value !== 'none')
 
 	const dpr = uni.getWindowInfo().pixelRatio
@@ -136,14 +132,16 @@
 	const isScalingShelf = ref(false)
 	const isShelfInitialized = ref(false)
 
-	const nonOperatingX = ref(100.0)
-	const nonOperatingY = ref(100.0)
-	const nonOperatingWidth = ref(80.0)
-	const nonOperatingHeight = ref(40.0)
-	const isNonOperatingInitialized = ref(false)
+	// 非经营区域：中心点/角度与仓库一致，但宽高独立缩放
+	const nonOperatingX = ref(150.0)
+	const nonOperatingY = ref(150.0)
+	const nonOperatingAngle = ref(0.0)
+	const nonOperatingScaleX = ref(1.0)
+	const nonOperatingScaleY = ref(1.0)
 	const isDraggingNonOperating = ref(false)
+	const isRotatingNonOperating = ref(false)
 	const isScalingNonOperating = ref(false)
-	const nonOperatingCorner = ref(-1)
+	const isNonOperatingInitialized = ref(false)
 
 	const dragStartOffsetX = ref(0.0)
 	const dragStartOffsetY = ref(0.0)
@@ -168,11 +166,100 @@
 	const gestureStartPanX = ref(0.0)
 	const gestureStartPanY = ref(0.0)
 	const gestureStartDistance = ref(0.0)
+	// free 模式下由 free-canvas 决定这次触摸是顶点拖拽/视口平移还是物体交互
+	const freeTouchConsumed = ref(false)
 	const viewZoom = () : number => props.freeViewport ? props.zoom : viewportZoom.value
 	const viewPanX = () : number => props.freeViewport ? props.panX : viewportPanX.value
 	const viewPanY = () : number => props.freeViewport ? props.panY : viewportPanY.value
 	const toObjectX = (x : number) : number => (x - viewPanX()) / viewZoom()
 	const toObjectY = (y : number) : number => (y - viewPanY()) / viewZoom()
+
+	// 矩形类物体（烟柜/仓库/货架/非经营区域）共用「中心点+角度+等比缩放」模型，
+	// 这里集中存放类型到状态的映射，交互逻辑只写一份。
+	const RECT_KINDS = ['cabinet', 'warehouse', 'shelf', 'nonOperating']
+	const isRectKind = (kind : string) : boolean => {
+		return kind === 'cabinet' || kind === 'warehouse' || kind === 'shelf' || kind === 'nonOperating'
+	}
+	const readRectObj = (kind : string) : { x: number, y: number, angle: number, scaleX: number, scaleY: number, initialized: boolean } => {
+		if (kind === 'cabinet') return { x: cabinetX.value, y: cabinetY.value, angle: cabinetAngle.value, scaleX: cabinetScale.value, scaleY: cabinetScale.value, initialized: isCabinetInitialized.value }
+		if (kind === 'warehouse') return { x: warehouseX.value, y: warehouseY.value, angle: warehouseAngle.value, scaleX: warehouseScale.value, scaleY: warehouseScale.value, initialized: isWarehouseInitialized.value }
+		if (kind === 'shelf') return { x: shelfX.value, y: shelfY.value, angle: shelfAngle.value, scaleX: shelfScale.value, scaleY: shelfScale.value, initialized: isShelfInitialized.value }
+		return { x: nonOperatingX.value, y: nonOperatingY.value, angle: nonOperatingAngle.value, scaleX: nonOperatingScaleX.value, scaleY: nonOperatingScaleY.value, initialized: isNonOperatingInitialized.value }
+	}
+	const writeRectObj = (kind : string, x : number, y : number, angle : number, scaleX : number, scaleY : number) => {
+		if (kind === 'cabinet') {
+			cabinetX.value = x
+			cabinetY.value = y
+			cabinetAngle.value = angle
+			cabinetScale.value = scaleX
+		} else if (kind === 'warehouse') {
+			warehouseX.value = x
+			warehouseY.value = y
+			warehouseAngle.value = angle
+			warehouseScale.value = scaleX
+		} else if (kind === 'shelf') {
+			shelfX.value = x
+			shelfY.value = y
+			shelfAngle.value = angle
+			shelfScale.value = scaleX
+		} else {
+			nonOperatingX.value = x
+			nonOperatingY.value = y
+			nonOperatingAngle.value = angle
+			nonOperatingScaleX.value = scaleX
+			nonOperatingScaleY.value = scaleY
+		}
+	}
+	const readRectFlags = (kind : string) : { dragging: boolean, rotating: boolean, scaling: boolean } => {
+		if (kind === 'cabinet') return { dragging: isDraggingCabinet.value, rotating: isRotatingCabinet.value, scaling: isScalingCabinet.value }
+		if (kind === 'warehouse') return { dragging: isDraggingWarehouse.value, rotating: isRotatingWarehouse.value, scaling: isScalingWarehouse.value }
+		if (kind === 'shelf') return { dragging: isDraggingShelf.value, rotating: isRotatingShelf.value, scaling: isScalingShelf.value }
+		return { dragging: isDraggingNonOperating.value, rotating: isRotatingNonOperating.value, scaling: isScalingNonOperating.value }
+	}
+	const setRectFlag = (kind : string, flag : string, value : boolean) => {
+		if (kind === 'cabinet') {
+			if (flag === 'dragging') isDraggingCabinet.value = value
+			else if (flag === 'rotating') isRotatingCabinet.value = value
+			else isScalingCabinet.value = value
+		} else if (kind === 'warehouse') {
+			if (flag === 'dragging') isDraggingWarehouse.value = value
+			else if (flag === 'rotating') isRotatingWarehouse.value = value
+			else isScalingWarehouse.value = value
+		} else if (kind === 'shelf') {
+			if (flag === 'dragging') isDraggingShelf.value = value
+			else if (flag === 'rotating') isRotatingShelf.value = value
+			else isScalingShelf.value = value
+		} else {
+			if (flag === 'dragging') isDraggingNonOperating.value = value
+			else if (flag === 'rotating') isRotatingNonOperating.value = value
+			else isScalingNonOperating.value = value
+		}
+	}
+	const resetRectFlags = (kind : string) => {
+		setRectFlag(kind, 'dragging', false)
+		setRectFlag(kind, 'rotating', false)
+		setRectFlag(kind, 'scaling', false)
+	}
+	const setRectInitialized = (kind : string, value : boolean) => {
+		if (kind === 'cabinet') isCabinetInitialized.value = value
+		else if (kind === 'warehouse') isWarehouseInitialized.value = value
+		else if (kind === 'shelf') isShelfInitialized.value = value
+		else isNonOperatingInitialized.value = value
+	}
+	const hasRectInteraction = () : boolean => {
+		for (let i = 0; i < RECT_KINDS.length; i++) {
+			const flags = readRectFlags(RECT_KINDS[i])
+			if (flags.dragging || flags.rotating || flags.scaling) return true
+		}
+		return false
+	}
+	const rectActionKind = (action : string) : string => {
+		if (action === 'cabinet-rotate' || action === 'cabinet-drag' || action === 'cabinet-scale') return 'cabinet'
+		if (action === 'warehouse-rotate' || action === 'warehouse-drag' || action === 'warehouse-scale') return 'warehouse'
+		if (action === 'shelf-rotate' || action === 'shelf-drag' || action === 'shelf-scale') return 'shelf'
+		if (action === 'nonOperating-rotate' || action === 'nonOperating-drag' || action === 'nonOperating-scale') return 'nonOperating'
+		return ''
+	}
 
 	const initContext = () => {
 		uni.createCanvasContextAsync({
@@ -187,23 +274,28 @@
 				canvasHeight.value = canvas.offsetHeight
 				canvasCtx!.scale(dpr, dpr)
 				nextTick(() => {
-						if (props.vertices.length >= 3 && doors.value.length === 0 && !isDoorDeletedByUser.value) {
-							initFirstDoor()
-						}
-						if (!isCabinetInitialized.value) {
-							initCabinet()
-						}
-						if (!isWarehouseInitialized.value) {
-							initWarehouse()
-						}
-						draw()
-					})
+					if (props.vertices.length >= 3 && doors.value.length === 0 && !isDoorDeletedByUser.value) {
+						initFirstDoor()
+					}
+					if (!isCabinetInitialized.value) {
+						initCabinet()
+					}
+					if (!isWarehouseInitialized.value) {
+						initRectObject('warehouse')
+					}
+					draw()
+					if (!props.freeViewport) {
+						// draw() 已按真实尺寸更新顶点，等顶点传回后再回焦，保证与按钮回焦用同一组数据
+						nextTick(() => {
+							focusContent()
+						})
+					}
+				})
 			}
 		})
 	}
 
 	const initCabinet = () => {
-		const safeZoom = Math.max(0.01, viewZoom())
 		if (props.vertices.length > 0) {
 			let minX = props.vertices[0].x
 			let minY = props.vertices[0].y
@@ -212,19 +304,21 @@
 				if (pt.x < minX) minX = pt.x
 				if (pt.y < minY) minY = pt.y
 			}
-			cabinetX.value = minX + 30.0 / safeZoom
-			cabinetY.value = minY + 30.0 / safeZoom
+			cabinetX.value = minX + 30.0
+			cabinetY.value = minY + 30.0
 		} else {
 			cabinetX.value = 150.0
 			cabinetY.value = 150.0
 		}
-		cabinetScale.value = Math.max(1.0, 1.0 / safeZoom)
+		cabinetScale.value = 1.0
 		cabinetAngle.value = 0.0
 		isCabinetInitialized.value = true
 	}
 
-	const initWarehouse = () => {
-		const safeZoom = Math.max(0.01, viewZoom())
+	// 矩形类物体统一初始化：放在房间右上角，初始无旋转、缩放为 1
+	const initRectObject = (kind : string) => {
+		let x = 200.0
+		let y = 100.0
 		if (props.vertices.length > 0) {
 			let maxX = props.vertices[0].x
 			let minY = props.vertices[0].y
@@ -233,23 +327,18 @@
 				if (pt.x > maxX) maxX = pt.x
 				if (pt.y < minY) minY = pt.y
 			}
-			warehouseX.value = maxX - 35.0 / safeZoom
-			warehouseY.value = minY + 30.0 / safeZoom
-		} else {
-			warehouseX.value = 200.0
-			warehouseY.value = 100.0
+			x = maxX - 35.0
+			y = minY + 30.0
 		}
-		warehouseScale.value = Math.max(1.0, 1.0 / safeZoom)
-		warehouseAngle.value = 0.0
-		isWarehouseInitialized.value = true
+		writeRectObj(kind, x, y, 0.0, 1.0, 1.0)
+		setRectInitialized(kind, true)
 	}
 
 	const createDefaultDoor = () : Door => {
 		let dx = 0.0
 		let dy = 0.0
 		let dAngle = 0.0
-		const safeZoom = Math.max(0.01, viewZoom())
-		const targetWidth = Math.max(40.0, 40.0 / safeZoom)
+		const targetWidth = 40.0
 		const targetThickness = 6.0
 		
 		if (props.vertices.length >= 3) {
@@ -260,8 +349,8 @@
 				if (pt.x < minX) minX = pt.x
 				if (pt.y > maxY) maxY = pt.y
 			}
-			const offset = doors.value.length * 20.0 / safeZoom
-			dx = minX + (50.0 / safeZoom) + offset
+			const offset = doors.value.length * 20.0
+			dx = minX + 50.0 + offset
 			dy = maxY
 
 			const segments = generateWallSegments(props.vertices)
@@ -310,6 +399,21 @@
 		draw()
 	})
 
+	// free 模式的视口由父组件计算后经 props 传入，props 变化必须立即重绘，
+	// 否则画面会一直沿用旧变换，直到下一次交互才突然跳到新视口
+	let freeViewportDrawPending = false
+	const scheduleFreeViewportDraw = () => {
+		if (!props.freeViewport || freeViewportDrawPending) return
+		freeViewportDrawPending = true
+		nextTick(() => {
+			freeViewportDrawPending = false
+			draw()
+		})
+	}
+	watch(() => props.zoom, scheduleFreeViewportDraw)
+	watch(() => props.panX, scheduleFreeViewportDraw)
+	watch(() => props.panY, scheduleFreeViewportDraw)
+
 	watch(activeObjectType, () => {
 		emitSelectionChange()
 	})
@@ -318,14 +422,15 @@
 		if (!newVal) {
 			doors.value = []
 			isCabinetInitialized.value = false
-			isWarehouseInitialized.value = false
+			setRectInitialized('warehouse', false)
+			setRectInitialized('nonOperating', false)
 			activeObjectType.value = 'none'
 			activeDoorIndex.value = -1
 		} else {
 			if (props.vertices.length >= 3) {
 				isDoorDeletedByUser.value = false
 				initCabinet()
-				initWarehouse()
+				initRectObject('warehouse')
 				initFirstDoor()
 			}
 		}
@@ -340,6 +445,29 @@
 			draw()
 		}
 	}, { deep: true })
+
+	// 通用四角命中：命中返回角索引并把对角点写入 anchor，未命中返回 -1
+	const hitTestCorners = (vx : number, vy : number, xs : number[], ys : number[], radius : number) : number => {
+		for (let i = 0; i < 4; i++) {
+			const dx = vx - xs[i]
+			const dy = vy - ys[i]
+			if (Math.sqrt(dx * dx + dy * dy) < radius) {
+				const opp = (i + 2) % 4
+				anchorX.value = xs[opp]
+				anchorY.value = ys[opp]
+				return i
+			}
+		}
+		return -1
+	}
+
+	// 统一清除所有物体的拖动/旋转/缩放中间状态
+	const resetInteractionFlags = () => {
+		isDragging.value = false
+		isRotating.value = false
+		isScalingDoor.value = false
+		for (let i = 0; i < RECT_KINDS.length; i++) resetRectFlags(RECT_KINDS[i])
+	}
 
 	const draw = () => {
 		const ctx = canvasCtx
@@ -362,7 +490,9 @@
 					props.cabinetStyle,
 					COLOR_CABINET,
 					cabinetScale.value,
-					activeObjectType.value === 'cabinet'
+					cabinetScale.value,
+					activeObjectType.value === 'cabinet',
+					viewZoom()
 				)
 			}
 
@@ -375,7 +505,9 @@
 					'default',
 					COLOR_WAREHOUSE,
 					warehouseScale.value,
+					warehouseScale.value,
 					activeObjectType.value === 'warehouse',
+					viewZoom(),
 					'仓库'
 				)
 			}
@@ -389,41 +521,27 @@
 					'default',
 					'#6BAF92',
 					shelfScale.value,
+					shelfScale.value,
 					activeObjectType.value === 'shelf',
+					viewZoom(),
 					'货架'
 				)
 			}
 
 			if (isNonOperatingInitialized.value) {
-				const nx = nonOperatingX.value
-				const ny = nonOperatingY.value
-				const nw = nonOperatingWidth.value
-				const nh = nonOperatingHeight.value
-				ctx.save()
-				ctx.fillStyle = COLOR_NON_OPERATING_FILL
-				ctx.strokeStyle = COLOR_NON_OPERATING_STROKE
-				ctx.lineWidth = 1.5
-				ctx.setLineDash([6, 4])
-				ctx.fillRect(nx, ny, nw, nh)
-				ctx.strokeRect(nx, ny, nw, nh)
-				ctx.setLineDash([])
-				ctx.fillStyle = '#666666'
-				ctx.font = 'bold 12px sans-serif'
-				ctx.textAlign = 'center'
-				ctx.textBaseline = 'middle'
-				ctx.fillText('非经营区域', nx + nw / 2, ny + nh / 2)
-				if (activeObjectType.value === 'nonOperating') {
-					const cornersX = [nx, nx + nw, nx + nw, nx]
-					const cornersY = [ny, ny, ny + nh, ny + nh]
-					ctx.setLineDash([])
-					ctx.fillStyle = '#ffffff'
-					ctx.strokeStyle = COLOR_NON_OPERATING_STROKE
-					for (let i = 0; i < 4; i++) {
-						ctx.fillRect(cornersX[i] - 4, cornersY[i] - 4, 8, 8)
-						ctx.strokeRect(cornersX[i] - 4, cornersY[i] - 4, 8, 8)
-					}
-				}
-				ctx.restore()
+				drawCabinet(
+					ctx,
+					nonOperatingX.value,
+					nonOperatingY.value,
+					nonOperatingAngle.value,
+					'default',
+					COLOR_NON_OPERATING_STROKE,
+					nonOperatingScaleX.value,
+					nonOperatingScaleY.value,
+					activeObjectType.value === 'nonOperating',
+					viewZoom(),
+					'非经营区域'
+				)
 			}
 
 			for (let i = 0; i < doors.value.length; i++) {
@@ -437,12 +555,14 @@
 					door.thickness,
 					isDragging.value && activeDoorIndex.value === i,
 					isRotating.value && activeDoorIndex.value === i,
-					activeObjectType.value === 'door' && activeDoorIndex.value === i
+					activeObjectType.value === 'door' && activeDoorIndex.value === i,
+					viewZoom()
 				)
 			}
 
 		}
 
+		// 标注在物体之后绘制，层级高于物体
 		if (props.drawLabelsFn != null) {
 			props.drawLabelsFn!(ctx, canvas.offsetWidth, canvas.offsetHeight)
 		}
@@ -453,31 +573,138 @@
 	const getFocusPoints = () : Point[] => {
 		const result : Point[] = []
 		for (let i = 0; i < props.vertices.length; i++) result.push(props.vertices[i])
-		const addRect = (x: number, y: number, width: number, height: number) => {
-			result.push({ x: x - width / 2.0, y: y - height / 2.0 } as Point)
-			result.push({ x: x + width / 2.0, y: y + height / 2.0 } as Point)
+		// 只按物体本体计算包围盒，不把移动/旋转手柄及其连线算进去
+		const addRotatedBox = (cx : number, cy : number, w : number, h : number, angle : number) => {
+			const hw = w / 2.0
+			const hh = h / 2.0
+			const c = Math.cos(angle)
+			const s = Math.sin(angle)
+			const corners : number[][] = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]
+			for (let i = 0; i < corners.length; i++) {
+				const px = corners[i][0]
+				const py = corners[i][1]
+				result.push({ x: cx + px * c - py * s, y: cy + px * s + py * c } as Point)
+			}
 		}
-		for (let i = 0; i < doors.value.length; i++) addRect(doors.value[i].x, doors.value[i].y, doors.value[i].width + 20.0, doors.value[i].width + 20.0)
-		if (isCabinetInitialized.value) addRect(cabinetX.value, cabinetY.value, 70.0 * cabinetScale.value, 70.0 * cabinetScale.value)
-		if (isWarehouseInitialized.value) addRect(warehouseX.value, warehouseY.value, 55.0 * warehouseScale.value, 55.0 * warehouseScale.value)
-		if (isShelfInitialized.value) addRect(shelfX.value, shelfY.value, 65.0 * shelfScale.value, 65.0 * shelfScale.value)
-		if (isNonOperatingInitialized.value) {
-			result.push({ x: nonOperatingX.value, y: nonOperatingY.value } as Point)
-			result.push({ x: nonOperatingX.value + nonOperatingWidth.value, y: nonOperatingY.value + nonOperatingHeight.value } as Point)
+		for (let i = 0; i < doors.value.length; i++) {
+			const door = doors.value[i]
+			addRotatedBox(door.x, door.y, door.width, door.thickness, door.angle)
 		}
+		if (isCabinetInitialized.value) addRotatedBox(cabinetX.value, cabinetY.value, 45.0 * cabinetScale.value, 30.0 * cabinetScale.value, cabinetAngle.value)
+		if (isWarehouseInitialized.value) addRotatedBox(warehouseX.value, warehouseY.value, 45.0 * warehouseScale.value, 30.0 * warehouseScale.value, warehouseAngle.value)
+		if (isShelfInitialized.value) addRotatedBox(shelfX.value, shelfY.value, 19.0 * shelfScale.value, 26.0 * shelfScale.value, shelfAngle.value)
+		if (isNonOperatingInitialized.value) addRotatedBox(nonOperatingX.value, nonOperatingY.value, 45.0 * nonOperatingScaleX.value, 30.0 * nonOperatingScaleY.value, nonOperatingAngle.value)
 		return result
 	}
 
 	const focusContent = () => {
 		if (props.freeViewport) {
-			emit('viewport-change', fitViewportToPoints(getFocusPoints(), canvasWidth.value, canvasHeight.value, 56.0))
+			emit('viewport-change', fitViewportToPoints(getFocusPoints(), canvasWidth.value, canvasHeight.value, 32.0))
 			return
 		}
-		const focused = fitViewportToPoints(getFocusPoints(), canvasWidth.value, canvasHeight.value, 56.0)
+		const focused = fitViewportToPoints(getFocusPoints(), canvasWidth.value, canvasHeight.value, 40.0)
 		viewportZoom.value = focused.zoom
 		viewportPanX.value = focused.panX
 		viewportPanY.value = focused.panY
 		draw()
+	}
+
+	// 纯命中测试：返回动作名，不修改选中状态。free-canvas 用它判断触摸是否落在物体上，
+	// 避免把物体拖动误判成视口平移。命中手柄时同时写入锚点供后续拖动使用。
+	const hitTestObjectAction = (vx : number, vy : number) : string => {
+		if (activeObjectType.value === 'door' && activeDoorIndex.value >= 0 && activeDoorIndex.value < doors.value.length) {
+			const door = doors.value[activeDoorIndex.value]
+			// 手柄为屏幕固定大小，命中位置需按 1/viewZoom 折算到模型坐标
+			const doorHandleDist = door.thickness / 2.0 + 30.0 / viewZoom()
+			const rp = getDoorRotationHandlePos(door.x, door.y, door.angle, doorHandleDist)
+			if (Math.sqrt((vx - rp.x) * (vx - rp.x) + (vy - rp.y) * (vy - rp.y)) < 25 / viewZoom()) return 'door-rotate'
+			const dp = getDoorRotationHandlePos(door.x, door.y, door.angle, -doorHandleDist)
+			if (Math.sqrt((vx - dp.x) * (vx - dp.x) + (vy - dp.y) * (vy - dp.y)) < 25 / viewZoom()) return 'door-drag'
+
+			const dAngle = door.angle
+			const dw = door.width
+			const dgx1 = door.x - dw / 2.0 * Math.cos(dAngle)
+			const dgy1 = door.y - dw / 2.0 * Math.sin(dAngle)
+			const dgx2 = door.x + dw / 2.0 * Math.cos(dAngle)
+			const dgy2 = door.y + dw / 2.0 * Math.sin(dAngle)
+			if (Math.sqrt((vx - dgx1) * (vx - dgx1) + (vy - dgy1) * (vy - dgy1)) < 20 / viewZoom()) {
+				draggedDoorEnd.value = 0
+				anchorX.value = dgx2
+				anchorY.value = dgy2
+				return 'door-scale'
+			} else if (Math.sqrt((vx - dgx2) * (vx - dgx2) + (vy - dgy2) * (vy - dgy2)) < 20 / viewZoom()) {
+				draggedDoorEnd.value = 1
+				anchorX.value = dgx1
+				anchorY.value = dgy1
+				return 'door-scale'
+			}
+		}
+
+		if (isRectKind(activeObjectType.value)) {
+			const kind = activeObjectType.value
+			const rect = readRectObj(kind)
+			if (rect.initialized) {
+				const isShelf = kind === 'shelf'
+				// 手柄按屏幕固定大小绘制，命中位置折算回模型坐标
+				const handleDist = 15.0 * rect.scaleY + 30.0 / viewZoom()
+				const cDragX = rect.x - handleDist * Math.sin(rect.angle)
+				const cDragY = rect.y + handleDist * Math.cos(rect.angle)
+				const cRotX = rect.x + handleDist * Math.sin(rect.angle)
+				const cRotY = rect.y - handleDist * Math.cos(rect.angle)
+				if (Math.sqrt((vx - cRotX) * (vx - cRotX) + (vy - cRotY) * (vy - cRotY)) < 25 / viewZoom()) return kind + '-rotate'
+				if (Math.sqrt((vx - cDragX) * (vx - cDragX) + (vy - cDragY) * (vy - cDragY)) < 25 / viewZoom()) {
+					dragStartOffsetX.value = vx - rect.x
+					dragStartOffsetY.value = vy - rect.y
+					return kind + '-drag'
+				}
+
+				const shelfUnit = 30 * rect.scaleX / 100
+				const clx = isShelf ? [-33 * shelfUnit, 29 * shelfUnit, 29 * shelfUnit, -33 * shelfUnit] : [-22.5 * rect.scaleX, 22.5 * rect.scaleX, 22.5 * rect.scaleX, -22.5 * rect.scaleX]
+				const cly = isShelf ? [-36 * shelfUnit, -36 * shelfUnit, 50 * shelfUnit, 50 * shelfUnit] : [-15 * rect.scaleY, -15 * rect.scaleY, 15 * rect.scaleY, 15 * rect.scaleY]
+				const xs : number[] = []
+				const ys : number[] = []
+				for (let i = 0; i < 4; i++) {
+					xs.push(rect.x + clx[i] * Math.cos(rect.angle) - cly[i] * Math.sin(rect.angle))
+					ys.push(rect.y + clx[i] * Math.sin(rect.angle) + cly[i] * Math.cos(rect.angle))
+				}
+				const cornerIdx = hitTestCorners(vx, vy, xs, ys, 20 / viewZoom())
+				if (cornerIdx >= 0) {
+					draggedCornerIndex.value = cornerIdx
+					return kind + '-scale'
+				}
+			}
+		}
+
+		for (let i = 0; i < doors.value.length; i++) {
+			const door = doors.value[i]
+			if (Math.sqrt((vx - door.x) * (vx - door.x) + (vy - door.y) * (vy - door.y)) < 25.0 / viewZoom()) {
+				activeDoorIndex.value = i
+				return 'door-drag'
+			}
+		}
+
+		for (let i = 0; i < RECT_KINDS.length; i++) {
+			const kind = RECT_KINDS[i]
+			const rect = readRectObj(kind)
+			if (!rect.initialized) continue
+			const dx = vx - rect.x
+			const dy = vy - rect.y
+			if (Math.sqrt(dx * dx + dy * dy) < 30.0 / viewZoom()) {
+				dragStartOffsetX.value = dx
+				dragStartOffsetY.value = dy
+				return kind + '-drag'
+			}
+		}
+		return 'none'
+	}
+
+	const hitTestObject = (x : number, y : number) : boolean => {
+		if (!props.isClosed) return false
+		return hitTestObjectAction(toObjectX(x), toObjectY(y)) !== 'none'
+	}
+
+	const setFreeTouchConsumed = (v : boolean) => {
+		freeTouchConsumed.value = v
 	}
 
 	const distanceBetweenTouches = (touches: TouchList) : number => {
@@ -488,9 +715,11 @@
 	}
 
 	const onTouchStart = (e : TouchEvent) => {
+		freeTouchConsumed.value = false
 		emit('canvas-touchstart', e)
-		if (props.freeViewport) return
-		if (!props.viewportGestureBlocked) {
+		// free 模式下顶点拖拽与视口手势已由 free-canvas 处理，这里只接管物体交互
+		if (props.freeViewport && freeTouchConsumed.value) return
+		if (!props.freeViewport) {
 			if (e.touches.length >= 2) {
 				gestureMode.value = 'pinch'
 				gestureStartDistance.value = distanceBetweenTouches(e.touches)
@@ -510,176 +739,36 @@
 		if (!props.isClosed) return
 		if (e.touches.length === 0) return
 		const touch = e.touches[0]
-		const tx = touch.x
-		const ty = touch.y
+		const vx = toObjectX(touch.x)
+		const vy = toObjectY(touch.y)
+		const action = hitTestObjectAction(vx, vy)
 
-		// Translate screen coordinates to virtual coordinates
-		const vx = toObjectX(tx)
-		const vy = toObjectY(ty)
-
-		// 1. 如果选中了大门，检测其特有的手持控制（旋转、拉伸）
-		if (activeObjectType.value === 'door' && activeDoorIndex.value >= 0 && activeDoorIndex.value < doors.value.length) {
-			const door = doors.value[activeDoorIndex.value]
-			const rp = getDoorRotationHandlePos(door.x, door.y, door.angle, door.width)
-			const rx = rp.x
-			const ry = rp.y
-			const distRotate = Math.sqrt((vx - rx) * (vx - rx) + (vy - ry) * (vy - ry))
-
-			if (distRotate < 25 / viewZoom()) {
-				isRotating.value = true
-				return
-			}
-
-			const dAngle = door.angle
-			const dw = door.width
-			const dlx1 = -dw / 2.0
-			const dlx2 = dw / 2.0
-			const dgx1 = door.x + dlx1 * Math.cos(dAngle)
-			const dgy1 = door.y + dlx1 * Math.sin(dAngle)
-			const dgx2 = door.x + dlx2 * Math.cos(dAngle)
-			const dgy2 = door.y + dlx2 * Math.sin(dAngle)
-
-			const distDoorL = Math.sqrt((vx - dgx1) * (vx - dgx1) + (vy - dgy1) * (vy - dgy1))
-			const distDoorR = Math.sqrt((vx - dgx2) * (vx - dgx2) + (vy - dgy2) * (vy - dgy2))
-
-			if (distDoorL < 20 / viewZoom()) {
-				isScalingDoor.value = true
-				draggedDoorEnd.value = 0
-				anchorX.value = dgx2
-				anchorY.value = dgy2
-				return
-			} else if (distDoorR < 20 / viewZoom()) {
-				isScalingDoor.value = true
-				draggedDoorEnd.value = 1
-				anchorX.value = dgx1
-				anchorY.value = dgy1
-				return
-			}
-		}
-
-		// 2. 如果烟柜或仓库已选中，检测其特有的控制（旋转、四角等比缩放、拉手移动）
-		if ((activeObjectType.value === 'cabinet' && isCabinetInitialized.value) || (activeObjectType.value === 'warehouse' && isWarehouseInitialized.value) || (activeObjectType.value === 'shelf' && isShelfInitialized.value)) {
-			const isCab = activeObjectType.value === 'cabinet'
-			const isShelf = activeObjectType.value === 'shelf'
-			const oX = isCab ? cabinetX.value : (isShelf ? shelfX.value : warehouseX.value)
-			const oY = isCab ? cabinetY.value : (isShelf ? shelfY.value : warehouseY.value)
-			const oAngle = isCab ? cabinetAngle.value : (isShelf ? shelfAngle.value : warehouseAngle.value)
-			const os = isCab ? cabinetScale.value : (isShelf ? shelfScale.value : warehouseScale.value)
-
-			const cDragX = oX - 30.0 * os * Math.sin(oAngle)
-			const cDragY = oY + 30.0 * os * Math.cos(oAngle)
-			const cRotX = oX + 30.0 * os * Math.sin(oAngle)
-			const cRotY = oY - 30.0 * os * Math.cos(oAngle)
-
-			const distCabinetMove = Math.sqrt((vx - cDragX) * (vx - cDragX) + (vy - cDragY) * (vy - cDragY))
-			const distCabinetRotate = Math.sqrt((vx - cRotX) * (vx - cRotX) + (vy - cRotY) * (vy - cRotY))
-
-			if (distCabinetRotate < 25 / viewZoom()) {
-				if (isCab) isRotatingCabinet.value = true
-				else if (isShelf) isRotatingShelf.value = true
-				else isRotatingWarehouse.value = true
-				return
-			} else if (distCabinetMove < 25 / viewZoom()) {
-				if (isCab) isDraggingCabinet.value = true
-				else if (isShelf) isDraggingShelf.value = true
-				else isDraggingWarehouse.value = true
-				dragStartOffsetX.value = vx - oX
-				dragStartOffsetY.value = vy - oY
-				return
-			}
-
-			// 检查 4 个角上的小正方形手柄
-			const shelfUnit = 30 * os / 100
-			const clx = isShelf ? [-33 * shelfUnit, 29 * shelfUnit, 29 * shelfUnit, -33 * shelfUnit] : [-22.5 * os, 22.5 * os, 22.5 * os, -22.5 * os]
-			const cly = isShelf ? [-36 * shelfUnit, -36 * shelfUnit, 50 * shelfUnit, 50 * shelfUnit] : [-15 * os, -15 * os, 15 * os, 15 * os]
-			for (let i = 0; i < 4; i++) {
-				const cgx = oX + clx[i] * Math.cos(oAngle) - cly[i] * Math.sin(oAngle)
-				const cgy = oY + clx[i] * Math.sin(oAngle) + cly[i] * Math.cos(oAngle)
-				const distCorner = Math.sqrt((vx - cgx) * (vx - cgx) + (vy - cgy) * (vy - cgy))
-				if (distCorner < 20 / viewZoom()) {
-					if (isCab) isScalingCabinet.value = true
-					else if (isShelf) isScalingShelf.value = true
-					else isScalingWarehouse.value = true
-					draggedCornerIndex.value = i
-					const oppIdx = (i + 2) % 4
-					anchorX.value = oX + clx[oppIdx] * Math.cos(oAngle) - cly[oppIdx] * Math.sin(oAngle)
-					anchorY.value = oY + clx[oppIdx] * Math.sin(oAngle) + cly[oppIdx] * Math.cos(oAngle)
-					return
-				}
-			}
-		}
-
-		if (activeObjectType.value === 'nonOperating' && isNonOperatingInitialized.value) {
-			const cornersX = [nonOperatingX.value, nonOperatingX.value + nonOperatingWidth.value, nonOperatingX.value + nonOperatingWidth.value, nonOperatingX.value]
-			const cornersY = [nonOperatingY.value, nonOperatingY.value, nonOperatingY.value + nonOperatingHeight.value, nonOperatingY.value + nonOperatingHeight.value]
-			for (let i = 0; i < 4; i++) {
-				const dx = vx - cornersX[i]
-				const dy = vy - cornersY[i]
-				if (Math.sqrt(dx * dx + dy * dy) < 14 / viewZoom()) {
-					isScalingNonOperating.value = true
-					nonOperatingCorner.value = i
-					anchorX.value = cornersX[(i + 2) % 4]
-					anchorY.value = cornersY[(i + 2) % 4]
-					return
-				}
-			}
-		}
-
-		// 3. 都没有选中手柄，检测点击物体本体激活选中
-		for (let i = 0; i < doors.value.length; i++) {
-			const door = doors.value[i]
-			const distDoorBody = Math.sqrt((vx - door.x) * (vx - door.x) + (vy - door.y) * (vy - door.y))
-			if (distDoorBody < 25.0 / viewZoom()) {
-				activeObjectType.value = 'door'
-				activeDoorIndex.value = i
-				isDragging.value = true
-				draw()
-				return
-			}
-		}
-
-		if (isNonOperatingInitialized.value && vx >= nonOperatingX.value && vx <= nonOperatingX.value + nonOperatingWidth.value && vy >= nonOperatingY.value && vy <= nonOperatingY.value + nonOperatingHeight.value) {
-			activeObjectType.value = 'nonOperating'
-			isDraggingNonOperating.value = true
-			dragStartOffsetX.value = vx - nonOperatingX.value
-			dragStartOffsetY.value = vy - nonOperatingY.value
+		if (action === 'door-rotate') {
+			isRotating.value = true
+			return
+		} else if (action === 'door-scale') {
+			isScalingDoor.value = true
+			return
+		} else if (action === 'door-drag') {
+			activeObjectType.value = 'door'
+			isDragging.value = true
 			draw()
 			return
-		}
-
-		if (isCabinetInitialized.value) {
-			const distCabinetBody = Math.sqrt((vx - cabinetX.value) * (vx - cabinetX.value) + (vy - cabinetY.value) * (vy - cabinetY.value))
-			if (distCabinetBody < 30.0 / viewZoom()) {
-				activeObjectType.value = 'cabinet'
-				isDraggingCabinet.value = true
-				dragStartOffsetX.value = vx - cabinetX.value
-				dragStartOffsetY.value = vy - cabinetY.value
-				draw()
-				return
-			}
-		}
-
-		if (isWarehouseInitialized.value) {
-			const distWarehouseBody = Math.sqrt((vx - warehouseX.value) * (vx - warehouseX.value) + (vy - warehouseY.value) * (vy - warehouseY.value))
-			if (distWarehouseBody < 30.0 / viewZoom()) {
-				activeObjectType.value = 'warehouse'
-				isDraggingWarehouse.value = true
-				dragStartOffsetX.value = vx - warehouseX.value
-				dragStartOffsetY.value = vy - warehouseY.value
-				draw()
-				return
-			}
-		}
-
-		if (isShelfInitialized.value) {
-			const distShelfBody = Math.sqrt((vx - shelfX.value) * (vx - shelfX.value) + (vy - shelfY.value) * (vy - shelfY.value))
-			if (distShelfBody < 30.0 / viewZoom()) {
-				activeObjectType.value = 'shelf'
-				isDraggingShelf.value = true
-				dragStartOffsetX.value = vx - shelfX.value
-				dragStartOffsetY.value = vy - shelfY.value
-				draw()
-				return
+		} else {
+			const kind = rectActionKind(action)
+			if (kind !== '') {
+				if (action === kind + '-rotate') {
+					setRectFlag(kind, 'rotating', true)
+					return
+				} else if (action === kind + '-drag') {
+					activeObjectType.value = kind
+					setRectFlag(kind, 'dragging', true)
+					draw()
+					return
+				} else if (action === kind + '-scale') {
+					setRectFlag(kind, 'scaling', true)
+					return
+				}
 			}
 		}
 
@@ -694,8 +783,10 @@
 
 	const onTouchMove = (e : TouchEvent) => {
 		emit('canvas-touchmove', e)
-		if (!props.viewportGestureBlocked && !props.freeViewport) {
-			if (gestureMode.value === 'pending' && !isDragging.value && !isRotating.value && !isScalingDoor.value && !isDraggingCabinet.value && !isRotatingCabinet.value && !isScalingCabinet.value && !isDraggingWarehouse.value && !isRotatingWarehouse.value && !isScalingWarehouse.value && !isDraggingShelf.value && !isRotatingShelf.value && !isScalingShelf.value && !isDraggingNonOperating.value && !isScalingNonOperating.value) {
+		// free 模式下顶点拖拽或视口平移已由 free-canvas 消费，不再处理物体拖动
+		if (props.freeViewport && freeTouchConsumed.value) return
+		if (!props.freeViewport) {
+			if (gestureMode.value === 'pending' && !isDragging.value && !isRotating.value && !isScalingDoor.value && !hasRectInteraction()) {
 				const dx = e.touches[0].x - gestureStartX.value
 				const dy = e.touches[0].y - gestureStartY.value
 				if (dx * dx + dy * dy > 25.0) gestureMode.value = 'pan'
@@ -709,7 +800,7 @@
 					gestureStartPanY.value = viewPanY()
 				}
 				const distance = distanceBetweenTouches(e.touches)
-				if (gestureStartDistance.value > 0.0 && !props.freeViewport) {
+				if (gestureStartDistance.value > 0.0) {
 					const centerX = (e.touches[0].x + e.touches[1].x) / 2.0
 					const centerY = (e.touches[0].y + e.touches[1].y) / 2.0
 					const nextZoom = Math.max(0.25, Math.min(4.0, gestureStartZoom.value * distance / gestureStartDistance.value))
@@ -722,7 +813,7 @@
 				}
 				return
 			}
-			if (e.touches.length === 1 && gestureMode.value === 'pan' && !props.freeViewport) {
+			if (e.touches.length === 1 && gestureMode.value === 'pan') {
 				viewportPanX.value = gestureStartPanX.value + e.touches[0].x - gestureStartX.value
 				viewportPanY.value = gestureStartPanY.value + e.touches[0].y - gestureStartY.value
 				draw()
@@ -799,74 +890,37 @@
 			door.y = doorRes['y'] as number
 			door.width = doorRes['width'] as number
 			draw()
-		} else if (isDraggingCabinet.value) {
-			cabinetX.value = vx - dragStartOffsetX.value
-			cabinetY.value = vy - dragStartOffsetY.value
-			draw()
-		} else if (isRotatingCabinet.value) {
-			const dx = vx - cabinetX.value
-			const dy = vy - cabinetY.value
-			const rawAngle = Math.atan2(dy, dx) + Math.PI / 2
-			cabinetAngle.value = rawAngle
-			draw()
-		} else if (isScalingCabinet.value) {
-			const cabRes = calculateCabinetScaleAndPos(vx, vy, anchorX.value, anchorY.value, cabinetAngle.value, draggedCornerIndex.value, props.cabinetStyle)
-			cabinetX.value = cabRes['x'] as number
-			cabinetY.value = cabRes['y'] as number
-			cabinetScale.value = cabRes['scale'] as number
-			draw()
-		} else if (isDraggingWarehouse.value) {
-			warehouseX.value = vx - dragStartOffsetX.value
-			warehouseY.value = vy - dragStartOffsetY.value
-			draw()
-		} else if (isRotatingWarehouse.value) {
-			const dx = vx - warehouseX.value
-			const dy = vy - warehouseY.value
-			const rawAngle = Math.atan2(dy, dx) + Math.PI / 2
-			warehouseAngle.value = rawAngle
-			draw()
-		} else if (isScalingWarehouse.value) {
-			const cabRes = calculateCabinetScaleAndPos(vx, vy, anchorX.value, anchorY.value, warehouseAngle.value, draggedCornerIndex.value, 'default')
-			warehouseX.value = cabRes['x'] as number
-			warehouseY.value = cabRes['y'] as number
-			warehouseScale.value = cabRes['scale'] as number
-			draw()
-		} else if (isDraggingShelf.value) {
-			shelfX.value = vx - dragStartOffsetX.value
-			shelfY.value = vy - dragStartOffsetY.value
-			draw()
-		} else if (isRotatingShelf.value) {
-			shelfAngle.value = Math.atan2(vy - shelfY.value, vx - shelfX.value) + Math.PI / 2
-			draw()
-		} else if (isScalingShelf.value) {
-			const cabRes = calculateCabinetScaleAndPos(vx, vy, anchorX.value, anchorY.value, shelfAngle.value, draggedCornerIndex.value, 'default')
-			shelfX.value = cabRes['x'] as number
-			shelfY.value = cabRes['y'] as number
-			shelfScale.value = cabRes['scale'] as number
-			draw()
-		} else if (isDraggingNonOperating.value) {
-			nonOperatingX.value = vx - dragStartOffsetX.value
-			nonOperatingY.value = vy - dragStartOffsetY.value
-			draw()
-		} else if (isScalingNonOperating.value) {
-			const left = nonOperatingCorner.value === 0 || nonOperatingCorner.value === 3 ? vx : anchorX.value
-			const right = nonOperatingCorner.value === 1 || nonOperatingCorner.value === 2 ? vx : anchorX.value
-			const top = nonOperatingCorner.value === 0 || nonOperatingCorner.value === 1 ? vy : anchorY.value
-			const bottom = nonOperatingCorner.value === 2 || nonOperatingCorner.value === 3 ? vy : anchorY.value
-			const minSize = 20 / viewZoom()
-			nonOperatingX.value = Math.min(left, right)
-			nonOperatingY.value = Math.min(top, bottom)
-			nonOperatingWidth.value = Math.max(minSize, Math.abs(right - left))
-			nonOperatingHeight.value = Math.max(minSize, Math.abs(bottom - top))
-			draw()
+		} else {
+			let rectHandled = false
+			for (let i = 0; i < RECT_KINDS.length; i++) {
+				const kind = RECT_KINDS[i]
+				const flags = readRectFlags(kind)
+				if (!flags.dragging && !flags.rotating && !flags.scaling) continue
+				const rect = readRectObj(kind)
+				if (flags.dragging) {
+					writeRectObj(kind, vx - dragStartOffsetX.value, vy - dragStartOffsetY.value, rect.angle, rect.scaleX, rect.scaleY)
+				} else if (flags.rotating) {
+					writeRectObj(kind, rect.x, rect.y, Math.atan2(vy - rect.y, vx - rect.x) + Math.PI / 2.0, rect.scaleX, rect.scaleY)
+				} else if (kind === 'nonOperating') {
+					const res = calculateFreeRectScaleAndPos(vx, vy, anchorX.value, anchorY.value, rect.angle, draggedCornerIndex.value, 20.0 / viewZoom())
+					writeRectObj(kind, res['x'] as number, res['y'] as number, rect.angle, res['scaleX'] as number, res['scaleY'] as number)
+				} else {
+					const styleType = kind === 'cabinet' ? props.cabinetStyle : 'default'
+					const res = calculateCabinetScaleAndPos(vx, vy, anchorX.value, anchorY.value, rect.angle, draggedCornerIndex.value, styleType)
+					writeRectObj(kind, res['x'] as number, res['y'] as number, rect.angle, res['scale'] as number, res['scale'] as number)
+				}
+				draw()
+				rectHandled = true
+				break
+			}
+			if (rectHandled) return
 		}
 	}
 
 	const onTouchEnd = (e : TouchEvent) => {
 		emit('canvas-touchend', e)
 		if (e.touches.length === 0) {
-			if (gestureMode.value === 'pending') gestureMode.value = 'none'
-			else if (gestureMode.value === 'pan' || gestureMode.value === 'pinch') gestureMode.value = 'none'
+			gestureMode.value = 'none'
 		}
 		if (!props.isClosed) return
 		if (isRotating.value && activeDoorIndex.value >= 0 && activeDoorIndex.value < doors.value.length && props.vertices.length >= 3) {
@@ -890,47 +944,28 @@
 			}
 		}
 
-		isDragging.value = false
-		isRotating.value = false
-		isScalingDoor.value = false
-		isDraggingCabinet.value = false
-		isRotatingCabinet.value = false
-		isScalingCabinet.value = false
-		isDraggingWarehouse.value = false
-		isRotatingWarehouse.value = false
-		isScalingWarehouse.value = false
-		isDraggingShelf.value = false
-		isRotatingShelf.value = false
-		isScalingShelf.value = false
-		isDraggingNonOperating.value = false
-		isScalingNonOperating.value = false
-		nonOperatingCorner.value = -1
+		resetInteractionFlags()
 	}
 
 	const handleAddWarehouse = () => {
-		initWarehouse()
+		initRectObject('warehouse')
 		activeObjectType.value = 'warehouse'
 		draw()
 	}
 
 	const handleAddShelf = () => {
 		const bounds = getObjectBounds()
-		shelfX.value = bounds.maxX - 35.0 / Math.max(0.01, viewZoom())
-		shelfY.value = bounds.minY + 75.0 / Math.max(0.01, viewZoom())
+		shelfX.value = bounds.maxX - 35.0
+		shelfY.value = bounds.minY + 75.0
 		shelfAngle.value = 0.0
-		shelfScale.value = 1.35 * Math.max(1.0, 1.0 / Math.max(0.01, viewZoom()))
+		shelfScale.value = 1.35
 		isShelfInitialized.value = true
 		activeObjectType.value = 'shelf'
 		draw()
 	}
 
 	const handleAddNonOperating = () => {
-		const bounds = getObjectBounds()
-		nonOperatingWidth.value = Math.max(60, (bounds.maxX - bounds.minX) * 0.35)
-		nonOperatingHeight.value = Math.max(40, (bounds.maxY - bounds.minY) * 0.18)
-		nonOperatingX.value = bounds.minX + (bounds.maxX - bounds.minX - nonOperatingWidth.value) / 2
-		nonOperatingY.value = bounds.maxY - nonOperatingHeight.value - 20
-		isNonOperatingInitialized.value = true
+		initRectObject('nonOperating')
 		activeObjectType.value = 'nonOperating'
 		draw()
 	}
@@ -940,11 +975,11 @@
 			doors.value.splice(activeDoorIndex.value, 1)
 			if (doors.value.length === 0) isDoorDeletedByUser.value = true
 		} else if (activeObjectType.value === 'warehouse') {
-			isWarehouseInitialized.value = false
+			setRectInitialized('warehouse', false)
 		} else if (activeObjectType.value === 'shelf') {
-			isShelfInitialized.value = false
+			setRectInitialized('shelf', false)
 		} else if (activeObjectType.value === 'nonOperating') {
-			isNonOperatingInitialized.value = false
+			setRectInitialized('nonOperating', false)
 		} else if (activeObjectType.value === 'cabinet') {
 			initCabinet()
 		}
@@ -1047,7 +1082,7 @@
 		res['cabinetStyle'] = props.cabinetStyle
 		res['warehouse'] = isWarehouseInitialized.value ? { x: warehouseX.value, y: warehouseY.value, angle: warehouseAngle.value, scale: warehouseScale.value } : null
 		res['shelf'] = isShelfInitialized.value ? { x: shelfX.value, y: shelfY.value, angle: shelfAngle.value, scale: shelfScale.value } : null
-		res['nonOperatingArea'] = isNonOperatingInitialized.value ? { x: nonOperatingX.value, y: nonOperatingY.value, width: nonOperatingWidth.value, height: nonOperatingHeight.value } : null
+		res['nonOperatingArea'] = isNonOperatingInitialized.value ? { x: nonOperatingX.value, y: nonOperatingY.value, angle: nonOperatingAngle.value, scaleX: nonOperatingScaleX.value, scaleY: nonOperatingScaleY.value } : null
 		res['vertices'] = props.vertices
 		res['width'] = canvasWidth.value
 		res['height'] = canvasHeight.value
@@ -1063,13 +1098,16 @@
 		addWarehouse: handleAddWarehouse,
 		addShelf: handleAddShelf,
 		addNonOperating: handleAddNonOperating,
-		deleteSelected: handleDeleteSelected
+		deleteSelected: handleDeleteSelected,
+		hitTestObject: hitTestObject,
+		setFreeTouchConsumed: setFreeTouchConsumed
 	})
 </script>
 
 <style scoped>
 	.canvas-wrapper {
 		width: 100%;
+		height: 100%;
 		flex-direction: column;
 	}
 
@@ -1090,12 +1128,12 @@
 
 	.focus-button {
 		position: absolute;
-		right: 12px;
-		bottom: 20px;
-		width: 40px;
-		height: 40px;
-		border-radius: 20px;
-		background-color: #ffffff;
+		right: 16px;
+		bottom: 30px;
+		width: 32px;
+		height: 32px;
+		border-radius: 16px;
+		background-color: rgba(255, 255, 255, 0.85);
 		justify-content: center;
 		align-items: center;
 		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
@@ -1104,24 +1142,25 @@
 
 	.focus-crosshair {
 		position: relative;
-		width: 30px;
-		height: 30px;
+		width: 22px;
+		height: 22px;
 	}
 
 	.focus-ring {
 		position: absolute;
-		left: 5px;
-		top: 5px;
-		width: 20px;
-		height: 20px;
+		left: 2px;
+		top: 2px;
+		width: 18px;
+		height: 18px;
+		box-sizing: border-box;
 		border: 2px solid #252525;
-		border-radius: 12px;
+		border-radius: 10px;
 	}
 
 	.focus-center {
 		position: absolute;
-		left: 13px;
-		top: 13px;
+		left: 9px;
+		top: 9px;
 		width: 4px;
 		height: 4px;
 		border-radius: 2px;
@@ -1133,26 +1172,25 @@
 		background-color: #252525;
 	}
 
-	.focus-tick-top,
-	.focus-tick-bottom {
-		left: 14px;
-		width: 2px;
-		height: 4px;
-	}
-
 	.focus-tick-top {
+		left: 10.5px;
 		top: 0;
+		width: 1px;
+		height: 2px;
 	}
 
 	.focus-tick-bottom {
-		bottom: 0;
+		left: 10.5px;
+		top: 20px;
+		width: 1px;
+		height: 2px;
 	}
 
 	.focus-tick-left,
 	.focus-tick-right {
-		top: 14px;
-		width: 4px;
-		height: 2px;
+		top: 10.5px;
+		width: 2px;
+		height: 1px;
 	}
 
 	.focus-tick-left {
@@ -1160,6 +1198,6 @@
 	}
 
 	.focus-tick-right {
-		right: 0;
+		left: 20px;
 	}
 </style>

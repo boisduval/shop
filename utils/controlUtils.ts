@@ -1,35 +1,10 @@
-import { Point, Record } from './types'
+import { Record } from './types'
 
-export interface CanvasControl {
-	name: string
+// 本地轻量坐标类型，避免与 canvasUtils 形成循环依赖
+interface Point {
 	x: number
 	y: number
 }
-
-// Fabric.js setControlsVisibility 兼容配置映射
-export const DOOR_CONTROLS_VISIBILITY = {
-	tl: false,
-	tr: false,
-	br: false,
-	bl: false,
-	ml: true,
-	mr: true,
-	mt: false,
-	mb: false,
-	mtr: true
-} as Record<string, boolean>
-
-export const CABINET_CONTROLS_VISIBILITY = {
-	tl: true,
-	tr: true,
-	br: true,
-	bl: true,
-	ml: false,
-	mr: false,
-	mt: false,
-	mb: false,
-	mtr: true
-} as Record<string, boolean>
 
 /**
  * 绘制 Fabric.js 风格的操作控制手柄图标
@@ -95,61 +70,16 @@ export function renderControlIcon(
 }
 
 /**
- * 根据 Fabric.js setControlsVisibility 规范计算各控制点在画布上的全局坐标
- */
-export function getObjectControls(
-	objX: number,
-	objY: number,
-	angle: number,
-	w: number,
-	h: number,
-	visibility: Record<string, boolean>,
-	mtrOffset: number
-): CanvasControl[] {
-	const controls: CanvasControl[] = []
-	const halfW = w / 2.0
-	const halfH = h / 2.0
-
-	const localPositions = {} as Record<string, Point>
-	localPositions['tl'] = { x: -halfW, y: -halfH } as Point
-	localPositions['tr'] = { x: halfW, y: -halfH } as Point
-	localPositions['br'] = { x: halfW, y: halfH } as Point
-	localPositions['bl'] = { x: -halfW, y: halfH } as Point
-	localPositions['ml'] = { x: -halfW, y: 0.0 } as Point
-	localPositions['mr'] = { x: halfW, y: 0.0 } as Point
-	localPositions['mt'] = { x: 0.0, y: -halfH } as Point
-	localPositions['mb'] = { x: 0.0, y: halfH } as Point
-	localPositions['mtr'] = { x: 0.0, y: -halfH - mtrOffset } as Point
-
-	const keys = ['tl', 'tr', 'br', 'bl', 'ml', 'mr', 'mt', 'mb', 'mtr']
-	for (let i = 0; i < keys.length; i++) {
-		const key = keys[i]
-		if (visibility[key] as boolean) {
-			const pt = localPositions[key] as Point
-			const gx = objX + pt.x * Math.cos(angle) - pt.y * Math.sin(angle)
-			const gy = objY + pt.x * Math.sin(angle) + pt.y * Math.cos(angle)
-			controls.push({
-				name: key,
-				x: gx,
-				y: gy
-			} as CanvasControl)
-		}
-	}
-
-	return controls
-}
-
-/**
  * 计算大门旋转手柄在画布上的物理坐标
  */
 export function getDoorRotationHandlePos(
 	doorX: number,
 	doorY: number,
 	angle: number,
-	doorWidth: number
+	handleDist: number
 ): Point {
 	const rx_local = 0.0
-	const ry_local = -20.0
+	const ry_local = -handleDist
 	const rx = doorX + rx_local * Math.cos(angle) - ry_local * Math.sin(angle)
 	const ry = doorY + rx_local * Math.sin(angle) + ry_local * Math.cos(angle)
 	return { x: rx, y: ry } as Point
@@ -216,5 +146,40 @@ export function calculateCabinetScaleAndPos(
 	res['x'] = x
 	res['y'] = y
 	res['scale'] = cs
+	return res
+}
+
+/**
+ * 非经营区域按物体局部坐标轴自由缩放：宽高独立，拖角时对角保持不动
+ */
+export function calculateFreeRectScaleAndPos(
+	tx: number,
+	ty: number,
+	anchorX: number,
+	anchorY: number,
+	angle: number,
+	draggedCornerIndex: number,
+	minSize: number
+): Record<string, number> {
+	const dx = tx - anchorX
+	const dy = ty - anchorY
+	const c = Math.cos(angle)
+	const s = Math.sin(angle)
+	const localX = dx * c + dy * s
+	const localY = -dx * s + dy * c
+
+	const scaleX = Math.max(minSize, Math.abs(localX)) / 45.0
+	const scaleY = Math.max(minSize, Math.abs(localY)) / 30.0
+	const oppIdx = (draggedCornerIndex + 2) % 4
+	const oppX = [-22.5, 22.5, 22.5, -22.5][oppIdx] * scaleX
+	const oppY = [-15.0, -15.0, 15.0, 15.0][oppIdx] * scaleY
+	const x = anchorX - (oppX * c - oppY * s)
+	const y = anchorY - (oppX * s + oppY * c)
+
+	const res = {} as Record<string, number>
+	res['x'] = x
+	res['y'] = y
+	res['scaleX'] = scaleX
+	res['scaleY'] = scaleY
 	return res
 }

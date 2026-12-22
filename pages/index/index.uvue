@@ -362,8 +362,8 @@
 	}
 
 	.preview-container-free-wrapper {
-		margin: 16px 16px 0;
-		width: calc(100% - 32px);
+		margin: 0 8px;
+		width: calc(100% - 16px);
 	}
 
 	.btn-3d-preview {

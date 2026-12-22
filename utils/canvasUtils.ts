@@ -11,16 +11,9 @@ export const COLOR_DOOR = '#3B82F6'
 export const COLOR_TEXT = '#64748B'
 export const COLOR_WALL_FILL = '#EAEAEA'
 export const COLOR_WALL_STROKE = '#8A8A8A'
-export const COLOR_HANDLE_LINE = '#94A3B8'
-
-export const COLOR_DRAG_NORMAL = '#3B66F5'
-export const COLOR_DRAG_ACTIVE = '#2563EB'
-export const COLOR_ROTATE_NORMAL = '#10B981'
-export const COLOR_ROTATE_ACTIVE = '#059669'
 
 // 尺寸常量定义
 export const WALL_STROKE_WIDTH = 6.0
-export const DEFAULT_PADDING = 40.0
 
 /**
  * 坐标点接口
@@ -149,7 +142,9 @@ export function drawCabinet(
 	type: string,
 	color: string,
 	scale: number,
+	scaleY: number,
 	isActive: boolean,
+	viewZoom: number,
 	labelText: string = '烟柜'
 ) {
 	ctx.save()
@@ -172,8 +167,8 @@ export function drawCabinet(
 		ctx.lineTo(mapX(67), mapY(100))
 		ctx.lineTo(mapX(5), mapY(100))
 		ctx.closePath()
-	} else if (labelText === '仓库') {
-		ctx.rect(-22.5 * scale, -15 * scale, 45 * scale, 30 * scale)
+	} else if (labelText === '仓库' || labelText === '非经营区域') {
+		ctx.rect(-22.5 * scale, -15 * scaleY, 45 * scale, 30 * scaleY)
 	} else if (type === 'l_shape') {
 		ctx.moveTo(-20.0 * scale, -15 * scale)
 		ctx.lineTo(20.0 * scale, -15 * scale)
@@ -193,9 +188,16 @@ export function drawCabinet(
 	} else {
 		ctx.rect(-22.5 * scale, -15 * scale, 45 * scale, 30 * scale)
 	}
+	if (labelText === '非经营区域') ctx.fillStyle = COLOR_NON_OPERATING_FILL
 	ctx.fill()
 
-	if (labelText === '货架') {
+	if (labelText === '非经营区域') {
+		ctx.setLineDash([6, 4])
+		ctx.strokeStyle = COLOR_NON_OPERATING_STROKE
+		ctx.lineWidth = 1.5
+		ctx.stroke()
+		ctx.setLineDash([])
+	} else if (labelText === '货架') {
 		ctx.save()
 		ctx.strokeStyle = '#477B68'
 		ctx.lineWidth = Math.max(1, 4.2 * (30 * scale / 100))
@@ -266,12 +268,6 @@ export function drawCabinet(
 		ctx.fill()
 		ctx.strokeStyle = '#B57474'
 		ctx.stroke()
-		ctx.beginPath()
-		ctx.moveTo(right, rightFaceTop)
-		ctx.lineTo(right + depthX, rightFaceTop + depthY)
-		ctx.lineTo(right + depthX, bottom + depthY)
-		ctx.lineTo(right, bottom)
-		ctx.closePath()
 		ctx.strokeStyle = '#754645'
 		ctx.stroke()
 
@@ -302,11 +298,12 @@ export function drawCabinet(
 	}
 
 	// 绘制文字
-	ctx.fillStyle = '#ffffff'
-	ctx.font = `${Math.round(10 * scale)}px sans-serif`
+	ctx.fillStyle = labelText === '非经营区域' ? '#666666' : '#ffffff'
+	const labelScale = scale
+	ctx.font = labelText === '非经营区域' ? `bold ${Math.round(8 * labelScale)}px sans-serif` : `${Math.round(10 * labelScale)}px sans-serif`
 	ctx.textAlign = 'center'
 	ctx.textBaseline = 'middle'
-	ctx.shadowColor = 'rgba(0, 0, 0, 0.8)'
+	ctx.shadowColor = labelText === '非经营区域' ? 'transparent' : 'rgba(0, 0, 0, 0.8)'
 	ctx.shadowBlur = 2
 	ctx.shadowOffsetX = 1
 	ctx.shadowOffsetY = 1
@@ -324,51 +321,44 @@ export function drawCabinet(
 	ctx.shadowOffsetY = 0
 
 	if (isActive) {
+		// 手柄与连线按屏幕像素绘制：抵消 viewZoom 后，1 单位即 1 屏幕像素，
+		// 因此不随视口缩放或物体 scale 改变。物体本体坐标已乘 scale，这里物体边缘需换算回屏幕像素。
+		ctx.save()
+		ctx.scale(1.0 / viewZoom, 1.0 / viewZoom)
+		const isShelf = labelText === '货架'
+		const unitPx = 30.0 * scale * viewZoom / 100.0
+		const halfW = isShelf ? 33 * unitPx : 22.5 * scale * viewZoom
+		const halfH = isShelf ? 50 * unitPx : 15 * scaleY * viewZoom
+
 		// 1. 连线到控制按钮 (实线，与物体同色)
 		ctx.strokeStyle = color
 		ctx.lineWidth = 1
 		ctx.beginPath()
-		ctx.moveTo(0, -15 * scale)
-		ctx.lineTo(0, -30 * scale)
-		ctx.moveTo(0, 15 * scale)
-		ctx.lineTo(0, 30 * scale)
+		ctx.moveTo(0, -halfH)
+		ctx.lineTo(0, -halfH - 30)
+		ctx.moveTo(0, halfH)
+		ctx.lineTo(0, halfH + 30)
 		ctx.stroke()
 
-		// 2. 绘制旋转和移动按钮
-		renderControlIcon(ctx, 0, 30 * scale, 'drag', color)
-		renderControlIcon(ctx, 0, -30 * scale, 'rotate', color)
+		// 2. 绘制旋转和移动按钮 (固定 30 屏幕像素偏移)
+		renderControlIcon(ctx, 0, halfH + 30, 'drag', color)
+		renderControlIcon(ctx, 0, -halfH - 30, 'rotate', color)
 
-		// 3. 绘制 4 个角上的小正方形缩放手柄
+		// 3. 绘制 4 个角上的小正方形缩放手柄 (固定 5 屏幕像素)
 		ctx.fillStyle = '#FFFFFF'
 		ctx.strokeStyle = color
 		ctx.lineWidth = 1
 		const size = 5.0
-		const shelfUnit = 30 * scale / 100
-		const clx = labelText === '货架' ? [-33 * shelfUnit, 29 * shelfUnit, 29 * shelfUnit, -33 * shelfUnit] : [-22.5 * scale, 22.5 * scale, 22.5 * scale, -22.5 * scale]
-		const cly = labelText === '货架' ? [-36 * shelfUnit, -36 * shelfUnit, 50 * shelfUnit, 50 * shelfUnit] : [-15 * scale, -15 * scale, 15 * scale, 15 * scale]
+		const clx = isShelf ? [-33 * unitPx, 29 * unitPx, 29 * unitPx, -33 * unitPx] : [-halfW, halfW, halfW, -halfW]
+		const cly = isShelf ? [-36 * unitPx, -36 * unitPx, 50 * unitPx, 50 * unitPx] : [-halfH, -halfH, halfH, halfH]
 		for (let i = 0; i < 4; i++) {
 			ctx.fillRect(clx[i] - size / 2.0, cly[i] - size / 2.0, size, size)
 			ctx.strokeRect(clx[i] - size / 2.0, cly[i] - size / 2.0, size, size)
 		}
+		ctx.restore()
 	}
 
 	ctx.restore()
-}
-
-/**
- * 计算大门旋转手柄在画布上的物理坐标
- */
-export function getDoorRotationHandlePos(
-	doorX: number,
-	doorY: number,
-	angle: number,
-	doorWidth: number
-): Point {
-	const rx_local = 0.0
-	const ry_local = -20.0
-	const rx = doorX + rx_local * Math.cos(angle) - ry_local * Math.sin(angle)
-	const ry = doorY + rx_local * Math.sin(angle) + ry_local * Math.cos(angle)
-	return { x: rx, y: ry } as Point
 }
 
 /**
@@ -383,7 +373,8 @@ export function drawDoor(
 	thickness: number,
 	isDragging: boolean,
 	isRotating: boolean,
-	isActive: boolean
+	isActive: boolean,
+	viewZoom: number
 ) {
 	ctx.save()
 	ctx.translate(doorX, doorY)
@@ -394,29 +385,36 @@ export function drawDoor(
 	ctx.fillRect(-width / 2, -thickness / 2, width, thickness)
 
 	if (isActive) {
+		// 手柄与连线按屏幕像素绘制，抵消 viewZoom 后保持固定大小
+		ctx.save()
+		ctx.scale(1.0 / viewZoom, 1.0 / viewZoom)
+		const halfH = thickness / 2.0 * viewZoom
+		const halfW = width / 2.0 * viewZoom
+
 		// 1. 连线到旋转和移动按钮 (实线，与大门同色)
 		ctx.strokeStyle = COLOR_DOOR
 		ctx.lineWidth = 1
 		ctx.beginPath()
-		ctx.moveTo(0, -thickness / 2)
-		ctx.lineTo(0, -20)
-		ctx.moveTo(0, thickness / 2)
-		ctx.lineTo(0, 20)
+		ctx.moveTo(0, -halfH)
+		ctx.lineTo(0, -halfH - 30)
+		ctx.moveTo(0, halfH)
+		ctx.lineTo(0, halfH + 30)
 		ctx.stroke()
 
-		// 2. 绘制旋转和移动按钮
-		renderControlIcon(ctx, 0, 20, 'drag', COLOR_DOOR)
-		renderControlIcon(ctx, 0, -20, 'rotate', COLOR_DOOR)
+		// 2. 绘制旋转和移动按钮 (固定偏移)
+		renderControlIcon(ctx, 0, halfH + 30, 'drag', COLOR_DOOR)
+		renderControlIcon(ctx, 0, -halfH - 30, 'rotate', COLOR_DOOR)
 
-		// 3. 绘制左右两端拉伸手柄 (小正方形)
+		// 3. 绘制左右两端拉伸手柄 (固定 5 屏幕像素)
 		ctx.fillStyle = '#FFFFFF'
 		ctx.strokeStyle = COLOR_DOOR
 		ctx.lineWidth = 1
 		const size = 5.0
-		ctx.fillRect(-width / 2.0 - size / 2.0, -size / 2.0, size, size)
-		ctx.strokeRect(-width / 2.0 - size / 2.0, -size / 2.0, size, size)
-		ctx.fillRect(width / 2.0 - size / 2.0, -size / 2.0, size, size)
-		ctx.strokeRect(width / 2.0 - size / 2.0, -size / 2.0, size, size)
+		ctx.fillRect(-halfW - size / 2.0, -size / 2.0, size, size)
+		ctx.strokeRect(-halfW - size / 2.0, -size / 2.0, size, size)
+		ctx.fillRect(halfW - size / 2.0, -size / 2.0, size, size)
+		ctx.strokeRect(halfW - size / 2.0, -size / 2.0, size, size)
+		ctx.restore()
 	}
 
 	ctx.restore()
@@ -517,7 +515,7 @@ export function drawAreaText(
 ) {
 	ctx.fillStyle = COLOR_TEXT
 	ctx.font = 'bold 12px sans-serif'
-	ctx.fillText(`S = ${area.toFixed(2)}㎡`, width - 95, height - 20)
+	ctx.fillText(`S = ${area.toFixed(2)}㎡`, width - 95, height - 12)
 }
 
 /**
@@ -565,32 +563,32 @@ export function drawLegends(
 	// 烟柜图例 (铁锈红 COLOR_CABINET)
 	ctx.fillStyle = COLOR_CABINET
 	ctx.beginPath()
-	ctx.arc(20, height - 20, 4, 0, Math.PI * 2)
+	ctx.arc(20, height - 12, 4, 0, Math.PI * 2)
 	ctx.fill()
 
 	ctx.fillStyle = COLOR_TEXT
 	ctx.font = '10px sans-serif'
 	ctx.textAlign = 'left'
 	ctx.textBaseline = 'middle'
-	ctx.fillText('烟柜', 30, height - 20)
+	ctx.fillText('烟柜', 30, height - 12)
 
 	// 大门图例 (浅蓝色 COLOR_DOOR)
 	ctx.fillStyle = COLOR_DOOR
 	ctx.beginPath()
-	ctx.arc(80, height - 20, 4, 0, Math.PI * 2)
+	ctx.arc(80, height - 12, 4, 0, Math.PI * 2)
 	ctx.fill()
 
 	ctx.fillStyle = COLOR_TEXT
-	ctx.fillText('大门', 90, height - 20)
+	ctx.fillText('大门', 90, height - 12)
 
 	// 仓库图例 (绿色 COLOR_WAREHOUSE)
 	ctx.fillStyle = COLOR_WAREHOUSE
 	ctx.beginPath()
-	ctx.arc(140, height - 20, 4, 0, Math.PI * 2)
+	ctx.arc(140, height - 12, 4, 0, Math.PI * 2)
 	ctx.fill()
 
 	ctx.fillStyle = COLOR_TEXT
-	ctx.fillText('仓库', 150, height - 20)
+	ctx.fillText('仓库', 150, height - 12)
 
 	ctx.restore()
 }
