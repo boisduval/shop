@@ -10,34 +10,38 @@
 				<uni-icons 
 					type="left" 
 					size="18" 
-					:color="activeStep === 0 ? '#cbd5e1' : '#334155'"
+					:color="activeStep === 0 ? 'var(--text-disabled)' : 'var(--text-action)'"
 				></uni-icons>
 			</view>
 			<text class="prev-text">上一步</text>
 		</view>
 
-		<!-- 右侧：动态主操作按钮 (下一步 / 立即提交) -->
-		<!-- 下一步 -->
-		<view 
-			v-if="activeStep < steps.length - 1" 
-			class="action-btn"
-			@click="onNext"
-		>
-			<text class="action-btn-text">下一步</text>
-			<view class="icon-circle">
-				<uni-icons type="right" size="11" color="#ffffff"></uni-icons>
+		<!-- 右侧：操作按钮组 -->
+		<view class="action-group">
+			<!-- 回到首页 -->
+			<view
+				class="home-btn"
+				@click="onHome"
+			>
+				<uni-icons type="home" size="22" color="var(--text-home-icon)"></uni-icons>
 			</view>
-		</view>
 
-		<!-- 立即导出 -->
-		<view 
-			v-else 
-			class="action-btn"
-			@click="onSubmit"
-		>
-			<text class="action-btn-text">立即导出</text>
-			<view class="icon-circle">
-				<uni-icons type="checkmarkempty" size="12" color="#ffffff"></uni-icons>
+			<!-- 下一步 -->
+			<view
+				v-if="activeStep < steps.length - 1"
+				class="action-btn"
+				@click="onNext"
+			>
+				<text class="action-btn-text">下一步</text>
+			</view>
+
+			<!-- 导出 -->
+			<view
+				v-else
+				class="action-btn"
+				@click="onSubmit"
+			>
+				<text class="action-btn-text">导出</text>
 			</view>
 		</view>
 	</view>
@@ -57,7 +61,7 @@ const props = defineProps({
 	}
 })
 
-const emit = defineEmits(['prev', 'next', 'submit'])
+const emit = defineEmits(['prev', 'next', 'submit', 'home'])
 
 const onPrev = () => {
 	if (props.activeStep > 0) {
@@ -72,6 +76,10 @@ const onNext = () => {
 const onSubmit = () => {
 	emit('submit')
 }
+
+const onHome = () => {
+	emit('home')
+}
 </script>
 
 <style>
@@ -82,15 +90,15 @@ const onSubmit = () => {
 	right: 16px;
 	z-index: 50;
 	height: 72px;
-	padding: 0 32px;
-	background-color: rgba(255, 255, 255, 0.3);
+	padding: 0 24px;
+	background-color: var(--surface-glass);
 	backdrop-filter: blur(10px);
 	border-radius: 24px;
-	border: 1px solid rgba(226, 232, 240, 0.8);
+	border: 1px solid var(--border-glass);
 	flex-direction: row;
 	justify-content: space-between;
 	align-items: center;
-	box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05);
+	box-shadow: 0 10px 25px -5px var(--shadow-soft);
 }
 
 /* 左侧上一步 */
@@ -113,7 +121,7 @@ const onSubmit = () => {
 .prev-text {
 	font-size: 11px;
 	font-weight: bold;
-	color: #334155;
+	color: var(--text-action);
 }
 
 /* 禁用状态 */
@@ -123,44 +131,60 @@ const onSubmit = () => {
 }
 
 .prev-disabled .prev-text {
-	color: #cbd5e1;
+	color: var(--text-disabled);
 }
 
 .prev-controller:active {
-	color: #3b66f5;
+	color: var(--color-primary-active);
+}
+
+/* 右侧操作按钮组 */
+.action-group {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: 12px;
+}
+
+.home-btn {
+	display: flex;
+	width: 44px;
+	height: 44px;
+	border-radius: 9999px;
+	background-color: var(--surface-muted);
+	border: 1px solid var(--border-muted);
+	flex-direction: row;
+	align-items: center;
+	justify-content: center;
+	transition: transform 0.15s;
+}
+
+.home-btn:active {
+	transform: scale(0.95);
 }
 
 /* 右侧主按钮 */
 .action-btn {
-	width: 120px;
+	display: flex;
+	width: 84px;
 	height: 44px;
 	border-radius: 9999px;
-	background-image: linear-gradient(to right, #3b82f6, #4f46e5);
+	background-image: linear-gradient(to right, var(--color-primary), var(--color-primary-dark));
 	flex-direction: row;
 	align-items: center;
 	justify-content: center;
-	box-shadow: 0 4px 14px rgba(59, 130, 246, 0.2);
+	box-shadow: 0 4px 14px var(--shadow-primary-strong);
 	transition: transform 0.15s, box-shadow 0.15s;
 }
 
 .action-btn:active {
 	transform: scale(0.95);
-	box-shadow: 0 2px 6px rgba(59, 130, 246, 0.2);
+	box-shadow: 0 2px 6px var(--shadow-primary-strong);
 }
 
 .action-btn-text {
 	font-size: 14px;
 	font-weight: bold;
-	color: #ffffff;
-}
-
-.icon-circle {
-	width: 20px;
-	height: 20px;
-	border-radius: 10px;
-	background-color: rgba(255, 255, 255, 0.25);
-	justify-content: center;
-	align-items: center;
-	margin-left: 8px;
+	color: var(--text-inverse);
 }
 </style>

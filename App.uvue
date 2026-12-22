@@ -40,6 +40,34 @@
 </script>
 
 <style lang="scss">
+	/* 全局主题色 CSS 变量 */
+	page {
+		--text-primary: #0f172a;
+		--text-secondary: #1e293b;
+		--text-muted: #94a3b8;
+		--text-muted-strong: #64748b;
+		--text-inverse: #ffffff;
+		--text-disabled: #cbd5e1;
+		--text-action: #334155;
+		--text-home-icon: #475569;
+		--color-primary: #3b82f6;
+		--color-primary-dark: #4f46e5;
+		--color-primary-active: #3b66f5;
+		--surface-card: rgba(255, 255, 255, 0.92);
+		--border-light: rgba(255, 255, 255, 0.9);
+		--shadow-primary: rgba(59, 130, 246, 0.1);
+		--shadow-primary-strong: rgba(59, 130, 246, 0.2);
+		--surface-muted: rgba(100, 116, 139, 0.15);
+		--border-muted: rgba(100, 116, 139, 0.3);
+		--surface-glass: rgba(255, 255, 255, 0.3);
+		--border-glass: rgba(226, 232, 240, 0.8);
+		--shadow-soft: rgba(0, 0, 0, 0.05);
+		--visual-indoor-start: #eaf2ff;
+		--visual-indoor-end: #dbeafe;
+		--visual-outdoor-start: #e8f7f2;
+		--visual-outdoor-end: #dbeafe;
+	}
+
 	/*每个页面公共css */
 	.uni-row {
 		flex-direction: row;

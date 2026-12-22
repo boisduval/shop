@@ -1,0 +1,160 @@
+<template>
+	<view class="page-container">
+		<image class="bg-image" src="https://gitee.com/wafaa/my-assets/raw/main/home-bg-3x.jpg" mode="aspectFill"></image>
+
+		<scroll-view class="content-scroll" :scroll-y="true">
+			<view class="content-inner">
+				<view class="hero">
+					<text class="hero-title">零售许可现场勘验</text>
+					<text class="hero-title">智能小助手</text>
+					<text class="hero-subtitle"><text class="hero-accent">室内</text> / <text class="hero-accent">室外</text>绘图，快速完成现场勘验</text>
+				</view>
+
+				<view class="menu-list">
+					<view class="menu-card" @tap="goIndoor">
+						<view class="menu-info">
+							<text class="menu-title">室内绘图</text>
+							<text class="menu-desc">绘制室内平面布局</text>
+						</view>
+						<image class="card-image" src="https://gitee.com/wafaa/my-assets/raw/main/card-indoor.png" mode="aspectFit"></image>
+					</view>
+
+					<view class="menu-card" @tap="goOutdoor">
+						<view class="menu-info">
+							<text class="menu-title">室外绘图</text>
+							<text class="menu-desc">绘制室外场地布局</text>
+						</view>
+						<image class="card-image" src="https://gitee.com/wafaa/my-assets/raw/main/card-outdoor.png" mode="aspectFit"></image>
+					</view>
+				</view>
+			</view>
+		</scroll-view>
+	</view>
+</template>
+
+<script setup lang="uts">
+	const goIndoor = () => {
+		uni.navigateTo({
+			url: '/pages/index/index'
+		})
+	}
+
+	const goOutdoor = () => {
+		uni.navigateTo({
+			url: '/pages/outdoor/index'
+		})
+	}
+</script>
+
+<style>
+	.page-container {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		height: 100vh;
+		overflow: hidden;
+	}
+
+	.bg-image {
+		position: absolute;
+		top: 0;
+		left: 0;
+		width: 100%;
+		height: 100%;
+		z-index: -1;
+	}
+
+	.content-scroll {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+	}
+
+	.content-inner {
+		display: flex;
+		flex-direction: column;
+		padding-top: calc(var(--status-bar-height) + 100px);
+		padding-left: 20px;
+		padding-right: 20px;
+		padding-bottom: calc(32px + env(safe-area-inset-bottom));
+	}
+
+	.hero {
+		display: flex;
+		flex-direction: column;
+		margin-bottom: 60px;
+	}
+
+	.hero-title {
+		font-size: 26px;
+		font-style: italic;
+		font-weight: bold;
+		color: var(--text-primary);
+		line-height: 1.25;
+	}
+
+	.hero-subtitle {
+		font-size: 14px;
+		font-weight: 500;
+		color: var(--text-primary);
+		margin-top: 12px;
+	}
+
+	.hero-accent {
+		color: #3da8b8;
+		font-weight: bold;
+	}
+
+	.menu-list {
+		display: flex;
+		flex-direction: column;
+		overflow: visible;
+		gap: 28px;
+	}
+
+	.menu-card {
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		height: 126px;
+		padding: 0 14px 0 22px;
+		overflow: visible;
+		background-color: rgba(255, 255, 255, 0.25);
+		backdrop-filter: blur(12px);
+		border-radius: 18px;
+		border: 1px solid rgba(255, 255, 255, 0.6);
+		box-shadow: 0 8px 24px rgba(59, 130, 246, 0.08);
+	}
+
+	.menu-card:active {
+		transform: scale(0.98);
+	}
+
+	.menu-info {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		justify-content: center;
+	}
+
+	.menu-title {
+		font-size: 18px;
+		font-weight: bold;
+		color: var(--text-primary);
+		margin-bottom: 8px;
+	}
+
+	.menu-desc {
+		font-size: 14px;
+		color: var(--text-muted);
+	}
+
+	.card-image {
+		position: relative;
+		top: -17px;
+		width: 124px;
+		height: 124px;
+		margin-left: 8px;
+	}
+</style>

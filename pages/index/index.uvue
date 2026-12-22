@@ -1,7 +1,7 @@
 <template>
 	<view class="page-container">
 		<!-- 背景图层 -->
-		<image class="bg-image" src="/static/bg.png" mode="aspectFill"></image>
+		<image class="bg-image" src="https://gitee.com/wafaa/my-assets/raw/main/bg.png" mode="aspectFill"></image>
 
 		<!-- 头部区域 (AppHeader) -->
 		<app-header :active-step="activeStep" :selected-template="selectedTemplateName" :steps="steps"></app-header>
@@ -70,7 +70,7 @@
 
 		<!-- 底部导航 (AppFooter) -->
 		<app-footer :active-step="activeStep" :steps="steps" @prev="prevStep" @next="nextStep"
-			@submit="exportReport"></app-footer>
+			@submit="exportReport" @home="goHome"></app-footer>
 
 		<!-- 用于生成导出报告的隐藏 canvas -->
 		<canvas id="exportCanvas" canvas-id="exportCanvas"
@@ -224,6 +224,12 @@
 		selectedTemplateId.value = id
 	}
 
+	const goHome = () => {
+		uni.reLaunch({
+			url: '/pages/home/index'
+		})
+	}
+
 	const prevStep = () => {
 		if (activeStep.value > 0) {
 			activeStep.value--
@@ -280,7 +286,7 @@
 				})
 				setTimeout(() => {
 					uni.reLaunch({
-						url: '/pages/index/index'
+						url: '/pages/home/index'
 					})
 				}, 1000)
 			}
