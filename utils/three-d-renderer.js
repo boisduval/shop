@@ -438,12 +438,13 @@ function placeCabinet(scene, cabinet, centerX, centerY, scale, onLoadComplete) {
     const loader = new THREE.GLTFLoader();
 
     let modelPath = "https://gitee.com/wafaa/my-assets/raw/main/shelf.glb";
+    // L uses the previously mirror-L model, and vice versa; each is rotated 180° below.
     if (cabinet.cabinetStyle === "l_shape") {
       modelPath =
-        "https://gitee.com/wafaa/my-assets/raw/main/shelfLM.glb";
+        "https://gitee.com/wafaa/my-assets/raw/main/shelfL.glb";
     } else if (cabinet.cabinetStyle === "l_shape_mirror") {
       modelPath =
-        "https://gitee.com/wafaa/my-assets/raw/main/shelfL.glb";
+        "https://gitee.com/wafaa/my-assets/raw/main/shelfLM.glb";
     }
 
     loader.load(
@@ -451,7 +452,8 @@ function placeCabinet(scene, cabinet, centerX, centerY, scale, onLoadComplete) {
       (gltf) => {
         const model = gltf.scene.clone();
         if (isLShape) {
-          model.rotation.y = Math.PI / 2;
+          // Both L variants use the opposite model rotated 180°.
+          model.rotation.y = Math.PI / 2 + Math.PI;
         }
         const box = new THREE.Box3().setFromObject(model);
         const size = new THREE.Vector3();
