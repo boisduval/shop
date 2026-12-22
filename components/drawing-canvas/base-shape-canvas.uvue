@@ -31,6 +31,13 @@
 		thickness: number
 	}
 
+	export interface Shelf {
+		x: number
+		y: number
+		angle: number
+		scale: number
+	}
+
 	const props = defineProps({
 		canvasId: {
 			type: String,
@@ -122,15 +129,16 @@
 	const isScalingWarehouse = ref(false)
 	const isWarehouseInitialized = ref(false)
 
-	// 货架交互状态（独立于仓库）
-	const shelfX = ref(150.0)
-	const shelfY = ref(150.0)
-	const shelfAngle = ref(0.0)
-	const shelfScale = ref(1.0)
+	// 货架交互状态（独立于仓库，可新增多个）
+	const shelves = ref<Shelf[]>([])
+	const activeShelfIndex = ref(-1)
 	const isDraggingShelf = ref(false)
 	const isRotatingShelf = ref(false)
 	const isScalingShelf = ref(false)
-	const isShelfInitialized = ref(false)
+	const getActiveShelf = () : Shelf | null => {
+		if (activeShelfIndex.value >= 0 && activeShelfIndex.value < shelves.value.length) return shelves.value[activeShelfIndex.value]
+		return null
+	}
 
 	// 非经营区域：中心点/角度与仓库一致，但宽高独立缩放
 	const nonOperatingX = ref(150.0)
@@ -183,7 +191,11 @@
 	const readRectObj = (kind : string) : { x: number, y: number, angle: number, scaleX: number, scaleY: number, initialized: boolean } => {
 		if (kind === 'cabinet') return { x: cabinetX.value, y: cabinetY.value, angle: cabinetAngle.value, scaleX: cabinetScale.value, scaleY: cabinetScale.value, initialized: isCabinetInitialized.value }
 		if (kind === 'warehouse') return { x: warehouseX.value, y: warehouseY.value, angle: warehouseAngle.value, scaleX: warehouseScale.value, scaleY: warehouseScale.value, initialized: isWarehouseInitialized.value }
-		if (kind === 'shelf') return { x: shelfX.value, y: shelfY.value, angle: shelfAngle.value, scaleX: shelfScale.value, scaleY: shelfScale.value, initialized: isShelfInitialized.value }
+		if (kind === 'shelf') {
+			const shelf = getActiveShelf()
+			if (shelf == null) return { x: 150.0, y: 150.0, angle: 0.0, scaleX: 1.0, scaleY: 1.0, initialized: false }
+			return { x: shelf.x, y: shelf.y, angle: shelf.angle, scaleX: shelf.scale, scaleY: shelf.scale, initialized: true }
+		}
 		return { x: nonOperatingX.value, y: nonOperatingY.value, angle: nonOperatingAngle.value, scaleX: nonOperatingScaleX.value, scaleY: nonOperatingScaleY.value, initialized: isNonOperatingInitialized.value }
 	}
 	const writeRectObj = (kind : string, x : number, y : number, angle : number, scaleX : number, scaleY : number) => {
@@ -198,10 +210,13 @@
 			warehouseAngle.value = angle
 			warehouseScale.value = scaleX
 		} else if (kind === 'shelf') {
-			shelfX.value = x
-			shelfY.value = y
-			shelfAngle.value = angle
-			shelfScale.value = scaleX
+			const shelf = getActiveShelf()
+			if (shelf != null) {
+				shelf.x = x
+				shelf.y = y
+				shelf.angle = angle
+				shelf.scale = scaleX
+			}
 		} else {
 			nonOperatingX.value = x
 			nonOperatingY.value = y
@@ -243,7 +258,12 @@
 	const setRectInitialized = (kind : string, value : boolean) => {
 		if (kind === 'cabinet') isCabinetInitialized.value = value
 		else if (kind === 'warehouse') isWarehouseInitialized.value = value
-		else if (kind === 'shelf') isShelfInitialized.value = value
+		else if (kind === 'shelf') {
+			if (!value) {
+				shelves.value = []
+				activeShelfIndex.value = -1
+			}
+		}
 		else isNonOperatingInitialized.value = value
 	}
 	const hasRectInteraction = () : boolean => {
@@ -512,17 +532,18 @@
 				)
 			}
 
-			if (isShelfInitialized.value) {
+			for (let i = 0; i < shelves.value.length; i++) {
+				const shelf = shelves.value[i]
 				drawCabinet(
 					ctx,
-					shelfX.value,
-					shelfY.value,
-					shelfAngle.value,
+					shelf.x,
+					shelf.y,
+					shelf.angle,
 					'default',
 					'#6BAF92',
-					shelfScale.value,
-					shelfScale.value,
-					activeObjectType.value === 'shelf',
+					shelf.scale,
+					shelf.scale,
+					activeObjectType.value === 'shelf' && activeShelfIndex.value === i,
 					viewZoom(),
 					'货架'
 				)
@@ -592,7 +613,10 @@
 		}
 		if (isCabinetInitialized.value) addRotatedBox(cabinetX.value, cabinetY.value, 45.0 * cabinetScale.value, 30.0 * cabinetScale.value, cabinetAngle.value)
 		if (isWarehouseInitialized.value) addRotatedBox(warehouseX.value, warehouseY.value, 45.0 * warehouseScale.value, 30.0 * warehouseScale.value, warehouseAngle.value)
-		if (isShelfInitialized.value) addRotatedBox(shelfX.value, shelfY.value, 19.0 * shelfScale.value, 26.0 * shelfScale.value, shelfAngle.value)
+		for (let i = 0; i < shelves.value.length; i++) {
+			const shelf = shelves.value[i]
+			addRotatedBox(shelf.x, shelf.y, 19.0 * shelf.scale, 26.0 * shelf.scale, shelf.angle)
+		}
 		if (isNonOperatingInitialized.value) addRotatedBox(nonOperatingX.value, nonOperatingY.value, 45.0 * nonOperatingScaleX.value, 30.0 * nonOperatingScaleY.value, nonOperatingAngle.value)
 		return result
 	}
@@ -685,6 +709,20 @@
 
 		for (let i = 0; i < RECT_KINDS.length; i++) {
 			const kind = RECT_KINDS[i]
+			if (kind === 'shelf') {
+				for (let j = 0; j < shelves.value.length; j++) {
+					const shelf = shelves.value[j]
+					const dx = vx - shelf.x
+					const dy = vy - shelf.y
+					if (Math.sqrt(dx * dx + dy * dy) < 30.0 / viewZoom()) {
+						activeShelfIndex.value = j
+						dragStartOffsetX.value = dx
+						dragStartOffsetY.value = dy
+						return 'shelf-drag'
+					}
+				}
+				continue
+			}
 			const rect = readRectObj(kind)
 			if (!rect.initialized) continue
 			const dx = vx - rect.x
@@ -776,6 +814,7 @@
 		if (activeObjectType.value !== 'none') {
 			activeObjectType.value = 'none'
 			activeDoorIndex.value = -1
+			activeShelfIndex.value = -1
 			draw()
 		}
 		if (gestureMode.value === 'pending') gestureMode.value = 'pan'
@@ -955,11 +994,15 @@
 
 	const handleAddShelf = () => {
 		const bounds = getObjectBounds()
-		shelfX.value = bounds.maxX - 35.0
-		shelfY.value = bounds.minY + 75.0
-		shelfAngle.value = 0.0
-		shelfScale.value = 1.35
-		isShelfInitialized.value = true
+		// 沿用上一个货架的大小和角度，位置仍使用默认位置
+		const lastShelf = shelves.value.length > 0 ? shelves.value[shelves.value.length - 1] : null
+		shelves.value.push({
+			x: bounds.maxX - 35.0,
+			y: bounds.minY + 75.0,
+			angle: lastShelf != null ? lastShelf.angle : 0.0,
+			scale: lastShelf != null ? lastShelf.scale : 1.35
+		} as Shelf)
+		activeShelfIndex.value = shelves.value.length - 1
 		activeObjectType.value = 'shelf'
 		draw()
 	}
@@ -976,8 +1019,8 @@
 			if (doors.value.length === 0) isDoorDeletedByUser.value = true
 		} else if (activeObjectType.value === 'warehouse') {
 			setRectInitialized('warehouse', false)
-		} else if (activeObjectType.value === 'shelf') {
-			setRectInitialized('shelf', false)
+		} else if (activeObjectType.value === 'shelf' && activeShelfIndex.value >= 0 && activeShelfIndex.value < shelves.value.length) {
+			shelves.value.splice(activeShelfIndex.value, 1)
 		} else if (activeObjectType.value === 'nonOperating') {
 			setRectInitialized('nonOperating', false)
 		} else if (activeObjectType.value === 'cabinet') {
@@ -985,6 +1028,7 @@
 		}
 		activeObjectType.value = 'none'
 		activeDoorIndex.value = -1
+		activeShelfIndex.value = -1
 		draw()
 	}
 
@@ -1081,7 +1125,15 @@
 		res['cabinetScale'] = cabinetScale.value
 		res['cabinetStyle'] = props.cabinetStyle
 		res['warehouse'] = isWarehouseInitialized.value ? { x: warehouseX.value, y: warehouseY.value, angle: warehouseAngle.value, scale: warehouseScale.value } : null
-		res['shelf'] = isShelfInitialized.value ? { x: shelfX.value, y: shelfY.value, angle: shelfAngle.value, scale: shelfScale.value } : null
+		res['shelves'] = shelves.value.map((s : Shelf) => {
+			const shelfMap = {} as Record<string, any>
+			shelfMap['x'] = s.x
+			shelfMap['y'] = s.y
+			shelfMap['angle'] = s.angle
+			shelfMap['scale'] = s.scale
+			return shelfMap
+		})
+		res['shelf'] = shelves.value.length > 0 ? { x: shelves.value[0].x, y: shelves.value[0].y, angle: shelves.value[0].angle, scale: shelves.value[0].scale } : null
 		res['nonOperatingArea'] = isNonOperatingInitialized.value ? { x: nonOperatingX.value, y: nonOperatingY.value, angle: nonOperatingAngle.value, scaleX: nonOperatingScaleX.value, scaleY: nonOperatingScaleY.value } : null
 		res['vertices'] = props.vertices
 		res['width'] = canvasWidth.value
