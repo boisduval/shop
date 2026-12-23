@@ -11,7 +11,7 @@
 			class="preview-container preview-container-edit grid-bg">
 			<rect-canvas ref="rectCanvasRef" v-if="selectedShape === 'rect'" :cabinet-style="selectedCabinetStyle"
 				:params="drawingParams" :active-step="activeStep" @update:area="onAreaUpdate" @selection-change="onSelectionChange"></rect-canvas>
-			<trap-canvas ref="trapCanvasRef" v-if="isTrapezoid(selectedShape)" :shape-type="selectedShape" :cabinet-style="selectedCabinetStyle"
+			<trap-canvas ref="trapCanvasRef" v-if="selectedShape === 'trap' || selectedShape === 'rightTrap' || selectedShape === 'invTrap'" :shape-type="selectedShape" :cabinet-style="selectedCabinetStyle"
 				:params="drawingParams" :active-step="activeStep" @update:area="onAreaUpdate" @selection-change="onSelectionChange"></trap-canvas>
 		</view>
 		<view v-show="activeStep === 1 && selectedShape === 'free' && !show3dPreview"
@@ -79,9 +79,8 @@
 </template>
 
 <script setup lang="uts">
-	import { ref, computed, getCurrentInstance, watch } from 'vue'
+	import { ref, computed, reactive, getCurrentInstance, watch } from 'vue'
 	import { Record } from '../../utils/types'
-	import { isTrapezoid, getTrapezoidPreset } from '../../utils/indoor/shapes'
 	import { templatesList } from '../../utils/templatesPreset'
 	import { generateAndSaveReport } from '../../utils/exportUtils'
 	import RectCanvas from '../../components/drawing-canvas/rect-canvas.uvue'
@@ -116,52 +115,79 @@
 
 	watch(selectedShape, (newShape) => {
 		hasDeletableSelection.value = false
-		const preset = getTrapezoidPreset(newShape)
-		if (preset == null) return
-
-		drawingParams.value['trapTop'] = preset.top
-		drawingParams.value['trapBottom'] = preset.bottom
-		drawingParams.value['trapOffset'] = preset.offset
+		if (newShape === 'invTrap') {
+			drawingParams.value['trapTop'] = 50
+			drawingParams.value['trapBottom'] = 30
+			drawingParams.value['trapOffset'] = -10
+		} else if (newShape === 'rightTrap') {
+			drawingParams.value['trapTop'] = 30
+			drawingParams.value['trapBottom'] = 50
+			drawingParams.value['trapOffset'] = 0
+		} else if (newShape === 'trap') {
+			drawingParams.value['trapTop'] = 30
+			drawingParams.value['trapBottom'] = 50
+			drawingParams.value['trapOffset'] = 10
+		}
 	})
-
-	// 模板挂载和操作分发使用相同的户型判断。每次操作时读取当前实例。
-	const getActiveCanvas = () : ComponentPublicInstance | null => {
-		const shape = selectedShape.value
-		if (shape === 'rect') return rectCanvasRef.value
-		if (isTrapezoid(shape)) return trapCanvasRef.value
-		if (shape === 'free') return freeCanvasRef.value
-		return null
-	}
-
-	const callActiveCanvas = (method : string) => {
-		const canvas = getActiveCanvas()
-		if (canvas != null) canvas.$callMethod(method)
-	}
-
-	const handleAddDoor = () => callActiveCanvas('addDoor')
-	const handleAddShelf = () => callActiveCanvas('addShelf')
-	const handleAddNonOperating = () => callActiveCanvas('addNonOperating')
-	const handleDeleteSelected = () => callActiveCanvas('deleteSelected')
 
 	const show3dPreview = ref(false)
 	const activeRoomData = ref<Record<string, any>>({})
 
 	const open3dPreview = () => {
-		const canvas = getActiveCanvas()
-		if (canvas == null) {
-			uni.showToast({ title: '画布未准备好', icon: 'none' })
-			return
+		let activeCanvasRef : any = null
+		if (selectedShape.value === 'rect') {
+			activeCanvasRef = rectCanvasRef.value
+		} else if (selectedShape.value === 'trap' || selectedShape.value === 'rightTrap' || selectedShape.value === 'invTrap') {
+			activeCanvasRef = trapCanvasRef.value
+		} else if (selectedShape.value === 'free') {
+			activeCanvasRef = freeCanvasRef.value
 		}
 
-		const data = canvas.$callMethod('get3dData') as Record<string, any> | null
-		if (data == null) {
-			uni.showToast({ title: '无法获取户型数据', icon: 'none' })
-			return
+		if (activeCanvasRef != null) {
+			const data = activeCanvasRef.$callMethod('get3dData') as Record<string, any> | null
+			if (data != null) {
+				activeRoomData.value = data
+				show3dPreview.value = true
+			} else {
+				uni.showToast({
+					title: '无法获取户型数据',
+					icon: 'none'
+				})
+			}
+		} else {
+			uni.showToast({
+				title: '画布未准备好',
+				icon: 'none'
+			})
 		}
-
-		activeRoomData.value = data
-		show3dPreview.value = true
 	}
+
+	const handleAddDoor = () => {
+		let activeCanvasRef : any = null
+		if (selectedShape.value === 'rect') {
+			activeCanvasRef = rectCanvasRef.value
+		} else if (selectedShape.value === 'trap' || selectedShape.value === 'rightTrap' || selectedShape.value === 'invTrap') {
+			activeCanvasRef = trapCanvasRef.value
+		} else if (selectedShape.value === 'free') {
+			activeCanvasRef = freeCanvasRef.value
+		}
+
+		if (activeCanvasRef != null) {
+			activeCanvasRef.$callMethod('addDoor')
+		}
+	}
+
+	const callActiveCanvas = (method : string) => {
+		let activeCanvasRef : any = null
+		if (selectedShape.value === 'rect') activeCanvasRef = rectCanvasRef.value
+		else if (selectedShape.value === 'trap' || selectedShape.value === 'rightTrap' || selectedShape.value === 'invTrap') activeCanvasRef = trapCanvasRef.value
+		else if (selectedShape.value === 'free') activeCanvasRef = freeCanvasRef.value
+		if (activeCanvasRef != null) activeCanvasRef.$callMethod(method)
+	}
+
+	const handleAddShelf = () => callActiveCanvas('addShelf')
+	const handleAddNonOperating = () => callActiveCanvas('addNonOperating')
+	const handleDeleteSelected = () => callActiveCanvas('deleteSelected')
 
 	// 计算选中的模板名称
 	const selectedTemplateName = computed(() : string => {
@@ -194,6 +220,10 @@
 		currentArea.value = area
 	}
 
+	const selectTemplate = (id : number) => {
+		selectedTemplateId.value = id
+	}
+
 	const goHome = () => {
 		uni.reLaunch({
 			url: '/pages/home/index'
@@ -206,26 +236,32 @@
 		}
 	}
 
-	// 沿用原流程：无可用画布或返回空路径时仍进入表单，保留已有图片。
-	const finishDrawing = (path : string) => {
-		uni.hideLoading()
-		if (path !== '') exportedDrawingImage.value = path
-		activeStep.value++
-	}
-
-	const exportDrawing = () => {
-		uni.showLoading({ title: '生成平面图中...' })
-		const canvas = getActiveCanvas()
-		if (canvas == null) {
-			finishDrawing('')
-			return
-		}
-		canvas.$callMethod('exportImage', finishDrawing)
-	}
-
 	const nextStep = () => {
 		if (activeStep.value === 1) {
-			exportDrawing()
+			uni.showLoading({
+				title: '生成平面图中...'
+			})
+			let activeCanvasRef : any = null
+			if (selectedShape.value === 'rect') {
+				activeCanvasRef = rectCanvasRef.value
+			} else if (selectedShape.value === 'trap' || selectedShape.value === 'rightTrap' || selectedShape.value === 'invTrap') {
+				activeCanvasRef = trapCanvasRef.value
+			} else if (selectedShape.value === 'free') {
+				activeCanvasRef = freeCanvasRef.value
+			}
+
+			if (activeCanvasRef != null) {
+				activeCanvasRef.$callMethod('exportImage', (path : string) => {
+					uni.hideLoading()
+					if (path !== '') {
+						exportedDrawingImage.value = path
+					}
+					activeStep.value++
+				})
+			} else {
+				uni.hideLoading()
+				activeStep.value++
+			}
 		} else if (activeStep.value < 2) {
 			activeStep.value++
 		} else {
