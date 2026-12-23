@@ -123,7 +123,7 @@ const markers = ref<Marker[]>(initialMarkers())
 let labels = layout(markers.value,road.value)!
 const selected = ref(-1)
 const hint = computed(() => {
-	if (panel.value == 0) return types[type.value]+' · 双击路段改名'
+	if (panel.value == 0) return '双击路段改名'
 	if (selected.value < 0) return '拖动调整位置，点选后删除'
 	if (selected.value == 0) return '被勘验店铺仅可移动'
 	const marker = markers.value[selected.value]
