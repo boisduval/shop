@@ -275,7 +275,8 @@ export function renderMap(ctx: CanvasRenderingContext2D, road: Segment[], marker
 		const base = Math.max(13-w,Math.min(w-13,offset))
 		const gap = (side ? Math.abs(dx) : Math.abs(dy))-h
 		const length = Math.hypot(offset-base,gap)
-		const tail = 1-13/length
+		// Keep the pointer short even when the label has to sit farther away.
+		const tail = length > 13 ? Math.min(8,length-13)/length : 0
 		ctx.save()
 		ctx.translate(b.x,b.y)
 		ctx.rotate(side ? -Math.sign(dx)*Math.PI/2 : dy < 0 ? Math.PI : 0)
