@@ -117,7 +117,7 @@ const flipY = ref(false)
 const templateRoad = ref(makeRoad(0))
 const road = computed(() => transformRoad(templateRoad.value,Number(angle.value),flipX.value,flipY.value))
 function initialMarkers(): Marker[] {
-	return [{ kind:'被勘验店铺',x:85,y:115,name:'',distance:'' }]
+	return [{ kind:'被勘验店铺',x:85,y:115,name:'被勘验店铺',distance:'' }]
 }
 const markers = ref<Marker[]>(initialMarkers())
 let labels = layout(markers.value,road.value)!
@@ -125,7 +125,7 @@ const selected = ref(-1)
 const hint = computed(() => {
 	if (panel.value == 0) return '双击路段改名'
 	if (selected.value < 0) return '拖动调整位置，点选后删除'
-	if (selected.value == 0) return '被勘验店铺仅可移动'
+	if (selected.value == 0) return '双击改名 · '+markers.value[0].name
 	const marker = markers.value[selected.value]
 	if (marker.kind == '附近店铺') return '双击编辑 · '+marker.name
 	return '已选 · '+(marker.name || marker.kind)
@@ -165,7 +165,7 @@ function paint(index: number) {
 	if (!ctx) return
 	const items = markers.value.filter(visible)
 	const focus = index < 0 ? -1 : items.indexOf(markers.value[index])
-	renderMap(ctx,road.value,items,labels,location,focus)
+	renderMap(ctx,road.value,items,visible(markers.value[0]) ? labels : labels.slice(1),location,focus)
 }
 function draw() {
 	if (!exporting) paint(selected.value)
@@ -210,7 +210,7 @@ function changeRoad(i: number) {
 function resetCanvas() {
 	uni.showModal({
 		title:'重置画布？',
-		content:'将删除所有新增标记和标注，恢复默认十字路口和被勘验店铺的位置。本次定位会保留。',
+		content:'将删除所有新增标记和标注，恢复默认十字路口和被勘验店铺的名称和位置。本次定位会保留。',
 		confirmText:'重置',
 		confirmColor:'#d53838',
 		success:(res) => {
@@ -281,6 +281,7 @@ const dialogMode = ref('')
 let editingSegment = -1
 let editingShop = -1
 const dialogTitle = computed(() => {
+	if (dialogMode.value == 'inspected') return '被勘验店铺名称'
 	if (dialogMode.value == 'road') return '道路名称'
 	return dialogMode.value == 'name' ? '店铺名称' : '距被勘验店铺的距离'
 })
@@ -290,9 +291,18 @@ function openShop(index: number) {
 	editingShop = index
 	nameInput.value = index < 0 ? '' : markers.value[index].name
 	distanceInput.value = index < 0 ? '' : markers.value[index].distance
-	dialogMode.value = 'name'
+	dialogMode.value = index == 0 ? 'inspected' : 'name'
 }
 function confirmDialog() {
+	if (dialogMode.value == 'inspected') {
+		const name = nameInput.value.trim()
+		if (!name) return tip('请输入店铺名称')
+		markers.value[0].name = name
+		labels = layout(markers.value,road.value) ?? labels
+		dialogMode.value = ''
+		draw()
+		return
+	}
 	if (dialogMode.value == 'name' || dialogMode.value == 'road') {
 		nameInput.value = nameInput.value.trim()
 		if (!nameInput.value) return tip('请输入'+dialogTitle.value)
@@ -327,7 +337,7 @@ function remove() {
 	lastTarget = ''
 	if (kind.value == '附近店铺') {
 		const index = markers.value.slice(0,i).filter(m => m.kind == kind.value).length
-		labels.splice(index,1)
+		labels.splice(index+1,1)
 	}
 	markers.value.splice(i,1)
 	selected.value = -1
@@ -346,6 +356,9 @@ function start(e: TouchEvent) {
 	origin = { x:t.x*scale,y:t.y*scale }
 	moved = false
 	dragging = markers.value.findIndex(m => visible(m) && Math.hypot(m.x-origin.x,m.y-origin.y)<20)
+	const box = labels[0]
+	if (dragging < 0 && box && visible(markers.value[0]) &&
+		Math.abs(origin.x-box.x) <= box.w/2 && Math.abs(origin.y-box.y) <= box.h/2) dragging = 0
 	if (dragging >= 0) {
 		const marker = markers.value[dragging]
 		dragOffset = { x:marker.x-origin.x,y:marker.y-origin.y }
@@ -381,7 +394,7 @@ function end() {
 	if (moved) return cancel()
 	const shop = dragging
 	dragging = -1
-	if (shop >= 0 && markers.value[shop].kind != '附近店铺') return cancel()
+	if (shop > 0 && markers.value[shop].kind != '附近店铺') return cancel()
 	const i = shop >= 0 ? shop : roadAt(origin,road.value)
 	if (i < 0) return cancel()
 	const target = (shop >= 0 ? 'shop:' : 'road:') + i

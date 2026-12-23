@@ -104,14 +104,15 @@ test('all five roads have independently editable, hittable segments', () => {
 test('mixed markers have distinct positions and unobstructed shop labels', () => {
 	for (const type of roadTypes.keys()) {
 		const road = makeRoad(type)
-		const markers = [{ kind:'被勘验店铺', x:85, y:115, name:'', distance:'' }]
+		const markers = [{ kind:'被勘验店铺', x:85, y:115, name:'被勘验店铺', distance:'' }]
 		for (const kind of ['医院','学校',...Array(6).fill('附近店铺')]) {
 			const marker = place(markers, { kind, name:'附近便利店', distance:'70' }, road)
 			assert.ok(marker)
 			markers.push(marker)
 		}
 		const labels = layout(markers, road)
-		assert.equal(labels.length, 6)
+		assert.equal(labels.length, 7)
+		assert.equal(labels[0].h, 26)
 		for (const b of labels) {
 			assert.ok(b.x >= b.w/2 && b.x <= 400-b.w/2 && b.y >= b.h/2 && b.y <= 400-b.h/2)
 			for (const m of markers) {

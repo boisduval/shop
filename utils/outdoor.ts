@@ -131,13 +131,13 @@ export function layout(markers: Marker[], road: Segment[]) {
 	}
 	const compass = compassCorner(road,markers,[])
 	for (const m of markers) {
-		if (m.kind != '附近店铺') continue
+		if (m.kind != '附近店铺' && m.kind != '被勘验店铺') continue
 		const w = Math.min(132, Math.max(64, 12 + 12*Math.max(m.name.length,m.distance.length+1)))
 		let chosen: Box | null = null
 		let score = Infinity
 		for (const dy of [-40,40,0,-60,60]) {
 			for (const dx of [0,w/2+23,-w/2-23, w/2-14,14-w/2]) {
-				const b = { x:m.x+dx,y:m.y+dy,w,h:36 }
+				const b = { x:m.x+dx,y:m.y+dy,w,h:m.kind == '被勘验店铺' ? 26 : 36 }
 				if (b.x<w/2+3 || b.x>397-w/2 || b.y<21 || b.y>379 || occupied.some(o => overlaps(b,o))) continue
 				const leader = line(m.x,m.y,b.x,b.y,0,0,'')
 				if (markers.some(other => other !== m && distance(other,leader)<17)) continue
@@ -283,7 +283,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, road: Segment[], marker
 
 	let index = 0
 	for (const m of markers) {
-		if (m.kind != '附近店铺') continue
+		if (m.kind != '附近店铺' && m.kind != '被勘验店铺') continue
 		const b = labels[index++]
 		if (!b) continue
 		// Draw the pointer on the bottom edge in local coordinates.
@@ -313,7 +313,8 @@ export function renderMap(ctx: CanvasRenderingContext2D, road: Segment[], marker
 		ctx.restore()
 		ctx.font = 'bold 12px sans-serif'
 		ctx.fillStyle = '#1f2733'
-		ctx.fillText(m.name,b.x,b.y-7,b.w-12)
+		ctx.fillText(m.name,b.x,m.kind == '被勘验店铺' ? b.y : b.y-7,b.w-12)
+		if (m.kind == '被勘验店铺') continue
 		ctx.font = '11px sans-serif'
 		ctx.fillStyle = '#526782'
 		ctx.fillText(m.distance+'米',b.x,b.y+8,b.w-12)
