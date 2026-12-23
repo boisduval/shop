@@ -64,7 +64,7 @@
 	import { ref, computed, watch, PropType } from 'vue'
 	import { Record } from '../../../utils/types'
 	import { Point, calculatePolygonArea } from '../domain/geometry'
-	import { drawAreaText, drawSegmentLabel } from '../infrastructure/canvas/canvas'
+	import { FreeFrame, renderFree, renderFreeLabels } from '../infrastructure/canvas/freeRenderer'
 	import { Viewport, SnappedGuide, getFreeViewport, fitViewportToPoints, snapFreePoint, isDoubleTap } from '../domain/freeDrawing'
 	import BaseShapeCanvas from './base-shape-canvas.uvue'
 
@@ -547,154 +547,30 @@
 	}
 
 	// Main free canvas drawing function (Draws room shape first)
-	const drawFree = (ctx: CanvasRenderingContext2D, width: number, height: number) => {
-		// Update canvas dimensions
-		canvasWidth.value = width
-		canvasHeight.value = height
-
-		if (points.value.length === 0) return
-
-		// 1. Draw polygon (Fill and walls)
-		ctx.save()
-		if (isClosed.value) {
-			// Closed room fill
-			ctx.fillStyle = '#EAEAEA'
-			ctx.beginPath()
-			ctx.moveTo(points.value[0].x, points.value[0].y)
-			for (let i = 1; i < points.value.length; i++) {
-				ctx.lineTo(points.value[i].x, points.value[i].y)
-			}
-			ctx.closePath()
-			ctx.fill()
-
-			// Closed room walls
-			ctx.strokeStyle = '#8A8A8A'
-			ctx.lineWidth = 6.0
-			ctx.lineJoin = 'round'
-			ctx.lineCap = 'round'
-			ctx.beginPath()
-			ctx.moveTo(points.value[0].x, points.value[0].y)
-			for (let i = 1; i < points.value.length; i++) {
-				ctx.lineTo(points.value[i].x, points.value[i].y)
-			}
-			ctx.closePath()
-			ctx.stroke()
-		} else {
-			// Ordinary blue line path
-			ctx.strokeStyle = '#3B66F5'
-			ctx.lineWidth = 2.0
-			ctx.beginPath()
-			ctx.moveTo(points.value[0].x, points.value[0].y)
-			for (let i = 1; i < points.value.length; i++) {
-				ctx.lineTo(points.value[i].x, points.value[i].y)
-			}
-			ctx.stroke()
-		}
-		ctx.restore()
-
-		// 2. Draw active rubber-band guide line if dragging
-		if (isDrawingNew.value && tempEndPoint.value != null) {
-			ctx.save()
-			ctx.strokeStyle = '#3B66F5'
-			ctx.lineWidth = 2.0
-			ctx.setLineDash([6, 4])
-			ctx.beginPath()
-			const lastPt = points.value[points.value.length - 1]
-			ctx.moveTo(lastPt.x, lastPt.y)
-			ctx.lineTo(tempEndPoint.value!.x, tempEndPoint.value!.y)
-			ctx.stroke()
-			ctx.setLineDash([])
-			ctx.restore()
-		}
-
-		ctx.save()
-		ctx.setTransform(uni.getWindowInfo().pixelRatio, 0, 0, uni.getWindowInfo().pixelRatio, 0, 0)
-		// 3. Draw alignment guidelines
-		if (isSnapEnabled.value && snappedGuide.value != null) {
-			const guide = snappedGuide.value!
-			ctx.save()
-			ctx.strokeStyle = '#f59e0b'
-			ctx.lineWidth = 1.0
-			ctx.setLineDash([5, 5])
-
-			// Draw horizontal / vertical snap lines in screen space
-			if (guide.hasX) {
-				ctx.beginPath()
-				ctx.moveTo(guide.refPtX, 0)
-				ctx.lineTo(guide.refPtX, height)
-				ctx.stroke()
-			}
-			if (guide.hasY) {
-				ctx.beginPath()
-				ctx.moveTo(0, guide.refPtY)
-				ctx.lineTo(width, guide.refPtY)
-				ctx.stroke()
-			}
-
-			// Draw reference vertex indicator circle
-			ctx.beginPath()
-			ctx.arc(guide.refPtX, guide.refPtY, 12, 0, Math.PI * 2)
-			ctx.strokeStyle = '#f59e0b'
-			ctx.lineWidth = 1.5
-			ctx.setLineDash([])
-			ctx.stroke()
-			ctx.restore()
-		}
-		ctx.restore()
+	const freeFrame = () : FreeFrame => {
+		return {
+			points: points.value,
+			isClosed: isClosed.value,
+			isDrawingNew: isDrawingNew.value,
+			tempEndPoint: tempEndPoint.value,
+			isSnapEnabled: isSnapEnabled.value,
+			snappedGuide: snappedGuide.value,
+			isExporting: isExporting.value,
+			draggedVertexIndex: draggedVertexIndex.value,
+			scale: SCALE,
+			viewport: getViewport(),
+			area: calculateArea()
+		} as FreeFrame
 	}
 
-	// 2D Annotations Rendering Function (Runs last to have highest z-index)
-	const drawFreeLabels = (ctx : CanvasRenderingContext2D, width : number, height : number) => {
-		if (points.value.length === 0) return
-		const vp = getViewport()
-		const n = points.value.length
-		const limit = isClosed.value ? n : n - 1
+	const drawFree = (ctx: CanvasRenderingContext2D, width: number, height: number) => {
+		canvasWidth.value = width
+		canvasHeight.value = height
+		renderFree(ctx, width, height, freeFrame())
+	}
 
-		ctx.save()
-		for (let i = 0; i < limit; i++) {
-			const p1 = points.value[i]
-			const p2 = points.value[(i + 1) % n]
-			const midX = (p1.x + p2.x) / 2
-			const midY = (p1.y + p2.y) / 2
-			const distance = Math.sqrt((p2.x - p1.x) * (p2.x - p1.x) + (p2.y - p1.y) * (p2.y - p1.y))
-			drawSegmentLabel(ctx, `${(distance / SCALE).toFixed(2)}m`, midX, midY)
-		}
-		if (isDrawingNew.value && tempEndPoint.value != null) {
-			const lastPt = points.value[n - 1]
-			const cur = tempEndPoint.value!
-			const midX = (lastPt.x + cur.x) / 2
-			const midY = (lastPt.y + cur.y) / 2
-			const distance = Math.sqrt((cur.x - lastPt.x) * (cur.x - lastPt.x) + (cur.y - lastPt.y) * (cur.y - lastPt.y))
-			drawSegmentLabel(ctx, `${(distance / SCALE).toFixed(2)}m`, midX, midY)
-		}
-		if (!isExporting.value) {
-			for (let i = 0; i < n; i++) {
-				const pt = points.value[i]
-				ctx.beginPath()
-				if (isClosed.value && i === draggedVertexIndex.value) {
-					ctx.arc(pt.x, pt.y, 10 / vp.zoom, 0, Math.PI * 2)
-					ctx.fillStyle = 'rgba(59, 102, 245, 0.3)'
-					ctx.fill()
-				}
-				ctx.beginPath()
-				const isStartVertex = !isClosed.value && i === 0 && n >= 3
-				ctx.arc(pt.x, pt.y, (isStartVertex ? 8 : 4) / vp.zoom, 0, Math.PI * 2)
-				ctx.fillStyle = isStartVertex ? '#ef4444' : '#3B66F5'
-				ctx.fill()
-				ctx.strokeStyle = '#ffffff'
-				ctx.lineWidth = 1.5 / vp.zoom
-				ctx.stroke()
-			}
-		}
-		ctx.restore()
-
-		if (isClosed.value) {
-			ctx.save()
-			const dpr = uni.getWindowInfo().pixelRatio
-			ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-			drawAreaText(ctx, calculateArea(), width, height)
-			ctx.restore()
-		}
+	const drawFreeLabels = (ctx: CanvasRenderingContext2D, width: number, height: number) => {
+		renderFreeLabels(ctx, width, height, freeFrame())
 	}
 
 	watch([() => props.params, () => props.cabinetStyle], () => {

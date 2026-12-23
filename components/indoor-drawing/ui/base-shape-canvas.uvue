@@ -20,7 +20,7 @@
 <script setup lang="uts">
 	import { ref, watch, nextTick, PropType, getCurrentInstance, onMounted } from 'vue'
 	import { Point, generateWallSegments, snapDoorToWall } from '../domain/geometry'
-	import { drawDoor, drawCabinet, drawLegends, COLOR_CABINET, COLOR_WAREHOUSE, COLOR_NON_OPERATING_STROKE } from '../infrastructure/canvas/canvas'
+	import { Scene, renderScene } from '../infrastructure/canvas/renderer'
 	import { fitViewportToPoints } from '../domain/freeDrawing'
 	import { getDoorRotationHandlePos, calculateDoorScaleAndPos, calculateCabinetScaleAndPos, calculateFreeRectScaleAndPos } from '../domain/controls'
 
@@ -480,103 +480,34 @@
 	const draw = () => {
 		const ctx = canvasCtx
 		if (ctx == null) return
-		const canvas = ctx.canvas
-		ctx.clearRect(0, 0, canvas.offsetWidth, canvas.offsetHeight)
-		ctx.save()
-		ctx.translate(viewPanX(), viewPanY())
-		ctx.scale(viewZoom(), viewZoom())
-		// 传递 css 逻辑宽高，而不是乘以 dpr 后的物理像素宽高
-		props.drawFn(ctx, canvas.offsetWidth, canvas.offsetHeight)
-
-		if (props.isClosed) {
-			if (isCabinetInitialized.value) {
-				drawCabinet(
-					ctx,
-					cabinetX.value,
-					cabinetY.value,
-					cabinetAngle.value,
-					props.cabinetStyle,
-					COLOR_CABINET,
-					cabinetScale.value,
-					cabinetScale.value,
-					activeObjectType.value === 'cabinet',
-					viewZoom()
-				)
-			}
-
-			if (isWarehouseInitialized.value) {
-				drawCabinet(
-					ctx,
-					warehouseX.value,
-					warehouseY.value,
-					warehouseAngle.value,
-					'default',
-					COLOR_WAREHOUSE,
-					warehouseScale.value,
-					warehouseScale.value,
-					activeObjectType.value === 'warehouse',
-					viewZoom(),
-					'仓库'
-				)
-			}
-
-			for (let i = 0; i < shelves.value.length; i++) {
-				const shelf = shelves.value[i]
-				drawCabinet(
-					ctx,
-					shelf.x,
-					shelf.y,
-					shelf.angle,
-					'default',
-					'#6BAF92',
-					shelf.scale,
-					shelf.scale,
-					activeObjectType.value === 'shelf' && activeShelfIndex.value === i,
-					viewZoom(),
-					'货架'
-				)
-			}
-
-			if (isNonOperatingInitialized.value) {
-				drawCabinet(
-					ctx,
-					nonOperatingX.value,
-					nonOperatingY.value,
-					nonOperatingAngle.value,
-					'default',
-					COLOR_NON_OPERATING_STROKE,
-					nonOperatingScaleX.value,
-					nonOperatingScaleY.value,
-					activeObjectType.value === 'nonOperating',
-					viewZoom(),
-					'非经营区域'
-				)
-			}
-
-			for (let i = 0; i < doors.value.length; i++) {
-				const door = doors.value[i]
-				drawDoor(
-					ctx,
-					door.x,
-					door.y,
-					door.angle,
-					door.width,
-					door.thickness,
-					isDragging.value && activeDoorIndex.value === i,
-					isRotating.value && activeDoorIndex.value === i,
-					activeObjectType.value === 'door' && activeDoorIndex.value === i,
-					viewZoom()
-				)
-			}
-
-		}
-
-		// 标注在物体之后绘制，层级高于物体
-		if (props.drawLabelsFn != null) {
-			props.drawLabelsFn!(ctx, canvas.offsetWidth, canvas.offsetHeight)
-		}
-		ctx.restore()
-		if (!props.freeViewport && props.isClosed) drawLegends(ctx, canvas.offsetWidth, canvas.offsetHeight)
+		renderScene(ctx, props, {
+			panX: viewPanX(),
+			panY: viewPanY(),
+			zoom: viewZoom(),
+			isCabinetInitialized: isCabinetInitialized.value,
+			cabinetX: cabinetX.value,
+			cabinetY: cabinetY.value,
+			cabinetAngle: cabinetAngle.value,
+			cabinetScale: cabinetScale.value,
+			activeObjectType: activeObjectType.value,
+			isWarehouseInitialized: isWarehouseInitialized.value,
+			warehouseX: warehouseX.value,
+			warehouseY: warehouseY.value,
+			warehouseAngle: warehouseAngle.value,
+			warehouseScale: warehouseScale.value,
+			shelves: shelves.value,
+			activeShelfIndex: activeShelfIndex.value,
+			isNonOperatingInitialized: isNonOperatingInitialized.value,
+			nonOperatingX: nonOperatingX.value,
+			nonOperatingY: nonOperatingY.value,
+			nonOperatingAngle: nonOperatingAngle.value,
+			nonOperatingScaleX: nonOperatingScaleX.value,
+			nonOperatingScaleY: nonOperatingScaleY.value,
+			doors: doors.value,
+			isDragging: isDragging.value,
+			activeDoorIndex: activeDoorIndex.value,
+			isRotating: isRotating.value
+		} as Scene)
 	}
 
 	const getFocusPoints = () : Point[] => {
