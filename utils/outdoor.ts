@@ -12,21 +12,21 @@ type Segment = { from: Point, to: Point, label: Point, name: string, junction?: 
 const asphalt = '#50657e'
 export const roadTypes = ['十字路口', '阶梯弯', 'T 路口', 'L 形弯', '斜向分叉']
 
-function line(x: number, y: number, endX: number, endY: number, cx: number, cy: number, name: string): Segment {
+function line(x: number, y: number, endX: number, endY: number, cx: number, cy: number, name: string = ''): Segment {
 	return { from: { x, y }, to: { x: endX, y: endY }, label: { x: cx, y: cy }, name }
 }
 
 export function makeRoad(type: number): Segment[] {
 	switch (type) {
 		case 1: return [
-			line(310,-20,310,200,310,90,'上段'),
-			line(310,200,95,200,202,200,'中段'),
-			line(95,200,95,420,95,310,'下段')
+			line(310,-20,310,200,310,90),
+			line(310,200,95,200,202,200),
+			line(95,200,95,420,95,310)
 		]
-		case 2: return [{ ...line(-20,180,420,180,85,180,'横向道路'), junction:{x:200,y:180} }, line(200,180,200,420,200,310,'纵向道路')]
-		case 3: return [line(130,-20,130,300,130,152,'纵向道路'), line(130,300,420,300,275,300,'横向道路')]
-		case 4: return [line(180,-20,180,200,180,90,'纵向道路'), line(180,200,420,390,290,287,'斜向道路')]
-		default: return [{ ...line(200,-20,200,420,200,85,'纵向道路'), junction:{x:200,y:200} }, line(-20,200,420,200,85,200,'横向道路')]
+		case 2: return [{ ...line(-20,180,420,180,85,180), junction:{x:200,y:180} }, line(200,180,200,420,200,310)]
+		case 3: return [line(130,-20,130,300,130,152), line(130,300,420,300,275,300)]
+		case 4: return [line(180,-20,180,200,180,90), line(180,200,420,390,290,287)]
+		default: return [{ ...line(200,-20,200,420,200,85), junction:{x:200,y:200} }, line(-20,200,420,200,85,200)]
 	}
 }
 
@@ -91,58 +91,37 @@ function roadClearance(b: Box, s: Segment) {
 	)-38
 }
 
-// First clear corner wins: top left, top right, bottom left, bottom right.
-const corners = [
-	{ x:76,y:42,w:140,h:72 }, { x:324,y:42,w:140,h:72 },
-	{ x:76,y:358,w:140,h:72 }, { x:324,y:358,w:140,h:72 }
-]
+const compass = { x:76,y:42,w:140,h:72 }
 
-export function compassCorner(road: Segment[], markers: Marker[], labels: Box[]) {
-	let best = corners[0]
-	let score = Infinity
-	for (const box of corners) {
-		let cost = 0
-		for (const m of markers) {
-			if (overlaps(box,{x:m.x,y:m.y,w:46,h:58})) cost += 1000
-		}
-		for (const label of labels) if (overlaps(box,label)) cost += 1000
-		for (const s of road) {
-			const clearance = roadClearance(box,s)
-			if (clearance < 4) cost += 100+4-clearance
-			if (overlaps(box,{x:s.label.x,y:s.label.y,w:28,h:28})) cost += 200
-		}
-		if (cost == 0) return box
-		if (cost < score-0.001) {
-			best = box
-			score = cost
-		}
-	}
-	return best
+function intervalText(m: Marker) {
+	return m.kind == '被勘验店铺' && m.distance ? '与周边最近零售点间距'+m.distance+'米' : ''
 }
 
 // Reserve space for every icon before placing callouts. Prefer short leaders on open ground.
 export function layout(markers: Marker[], road: Segment[]) {
-	const occupied: Box[] = []
+	const occupied: Box[] = [compass]
 	const labels: Box[] = []
 	for (const m of markers) {
-		const box = { x:m.x,y:m.y,w:30,h:30 }
+		const isFacility = m.kind == '医院' || m.kind == '学校'
+		const box = isFacility ? { x:m.x,y:m.y+11,w:46,h:60 } : { x:m.x,y:m.y,w:30,h:30 }
+		if (box.y+box.h/2 > 400) return null
 		if (occupied.some(b => overlaps(b,box))) return null
 		occupied.push(box)
 	}
-	const compass = compassCorner(road,markers,[])
 	for (const m of markers) {
 		if (m.kind != '附近店铺' && m.kind != '被勘验店铺') continue
-		const w = Math.min(132, Math.max(64, 12 + 12*Math.max(m.name.length,m.distance.length+1)))
+		const interval = intervalText(m)
+		const w = Math.min(200, Math.max(64, 12 + Math.max(12*m.name.length,11*interval.length)))
 		let chosen: Box | null = null
 		let score = Infinity
 		for (const dy of [-40,40,0,-60,60]) {
 			for (const dx of [0,w/2+23,-w/2-23, w/2-14,14-w/2]) {
-				const b = { x:m.x+dx,y:m.y+dy,w,h:m.kind == '被勘验店铺' ? 26 : 36 }
+				const b = { x:m.x+dx,y:m.y+dy,w,h:m.kind == '被勘验店铺' ? 36 : 26 }
 				if (b.x<w/2+3 || b.x>397-w/2 || b.y<21 || b.y>379 || occupied.some(o => overlaps(b,o))) continue
 				const leader = line(m.x,m.y,b.x,b.y,0,0,'')
 				if (markers.some(other => other !== m && distance(other,leader)<17)) continue
 				const onRoad = road.some(s => roadClearance(b,s)<0)
-				const cost = Math.hypot(dx,dy) + (onRoad ? 150 : 0) + (overlaps(b,compass) ? 300 : 0)
+				const cost = Math.hypot(dx,dy) + (onRoad ? 150 : 0)
 				if (cost < score) {
 					score = cost
 					chosen = b
@@ -208,6 +187,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, road: Segment[], marker
 			ctx.fillRect(-33,-33,66,66)
 			ctx.restore()
 		}
+		if (!s.name) continue
 		ctx.save()
 		ctx.translate(s.label.x,s.label.y)
 		ctx.fillStyle = asphalt
@@ -237,11 +217,10 @@ export function renderMap(ctx: CanvasRenderingContext2D, road: Segment[], marker
 		ctx.restore()
 	}
 
-	const corner = compassCorner(road,markers,labels)
 	ctx.save()
-	ctx.translate(corner.x,corner.y)
-	// A diagonal crossroad can pass through all four corners.
-	if (road.some(s => roadClearance(corner,s) <= 0)) {
+	ctx.translate(compass.x,compass.y)
+	// Keep the fixed compass readable when a road crosses the top-left corner.
+	if (road.some(s => roadClearance(compass,s) <= 0)) {
 		ctx.fillStyle = 'rgba(239,245,251,0.96)'
 		ctx.beginPath()
 		ctx.moveTo(-60,-36)
@@ -313,11 +292,12 @@ export function renderMap(ctx: CanvasRenderingContext2D, road: Segment[], marker
 		ctx.restore()
 		ctx.font = 'bold 12px sans-serif'
 		ctx.fillStyle = '#1f2733'
-		ctx.fillText(m.name,b.x,m.kind == '被勘验店铺' ? b.y : b.y-7,b.w-12)
-		if (m.kind == '被勘验店铺') continue
+		const interval = intervalText(m)
+		ctx.fillText(m.name,b.x,interval ? b.y-7 : b.y,b.w-12)
+		if (!interval) continue
 		ctx.font = '11px sans-serif'
 		ctx.fillStyle = '#526782'
-		ctx.fillText(m.distance+'米',b.x,b.y+8,b.w-12)
+		ctx.fillText(interval,b.x,b.y+8,b.w-12)
 	}
 	function drawMarker(m: Marker, focused: boolean) {
 		ctx.save()
@@ -357,6 +337,12 @@ export function renderMap(ctx: CanvasRenderingContext2D, road: Segment[], marker
 			ctx.fillRect(8,-3,1,9)
 		}
 		ctx.restore()
+		if (hospital || school) {
+			const labelY = m.y+(focused ? 34 : 24)
+			ctx.font = 'bold 12px sans-serif'
+			ctx.fillStyle = '#1f2733'
+			ctx.fillText(m.kind,m.x,labelY)
+		}
 	}
 	markers.forEach((m,i) => {
 		if (i != selected) drawMarker(m,false)

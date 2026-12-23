@@ -71,18 +71,19 @@
 		<view v-if="dialogMode != ''" class="editor-mask">
 			<view class="editor-dialog">
 				<text class="title">{{ dialogTitle }}</text>
-				<view class="row editor-field">
-					<input v-if="dialogMode != 'distance'" class="editor-input" type="text" :placeholder="'请输入'+dialogTitle" :focus="true"
-						:value="nameInput" :cursor-spacing="100" :confirm-type="dialogMode == 'name' ? 'next' : 'done'"
-						@input="nameInput = $event.detail.value" @confirm="confirmDialog" />
-					<input v-else class="editor-input" type="digit" placeholder="请输入距离" :focus="true"
-						:value="distanceInput" :cursor-spacing="100" confirm-type="done"
-						@input="distanceInput = $event.detail.value" @confirm="confirmDialog" />
-					<text v-if="dialogMode == 'distance'" class="small">米</text>
+				<view class="editor-field">
+					<input v-show="!editingInterval" class="editor-input" type="text" :placeholder="'请输入'+dialogTitle"
+						:value="nameInput" :focus="!editingInterval" :cursor-spacing="100"
+						:confirm-type="dialogMode == 'inspected' ? 'next' : 'done'"
+						@input="nameInput = $event.detail.value" @confirm="confirmNameInput($event.detail.value)" />
+					<input v-show="editingInterval" class="editor-input editor-interval" type="digit" placeholder="请输入间距"
+						:value="distanceInput" :focus="intervalFocused" :cursor-spacing="100" confirm-type="done"
+						@input="distanceInput = $event.detail.value" @confirm="confirmIntervalInput($event.detail.value)" />
+					<text v-show="editingInterval" class="small editor-unit">米</text>
 				</view>
 				<view class="row actions">
-					<view class="btn" @tap="dialogMode = ''"><text class="action">取消</text></view>
-					<view class="btn add" @tap="confirmDialog"><text class="action blue">{{ dialogMode == 'name' ? '下一步' : '确定' }}</text></view>
+					<view class="btn" @tap.stop="cancelDialog"><text class="action">取消</text></view>
+					<view class="btn add" @tap="confirmDialog"><text class="action blue">{{ dialogMode == 'inspected' ? '下一步' : '确定' }}</text></view>
 				</view>
 			</view>
 		</view>
@@ -123,9 +124,9 @@ const markers = ref<Marker[]>(initialMarkers())
 let labels = layout(markers.value,road.value)!
 const selected = ref(-1)
 const hint = computed(() => {
-	if (panel.value == 0) return '双击路段改名'
+	if (panel.value == 0) return '双击道路输入路名'
 	if (selected.value < 0) return '拖动调整位置，点选后删除'
-	if (selected.value == 0) return '双击改名 · '+markers.value[0].name
+	if (selected.value == 0) return '双击编辑名称和间距'
 	const marker = markers.value[selected.value]
 	if (marker.kind == '附近店铺') return '双击编辑 · '+marker.name
 	return '已选 · '+(marker.name || marker.kind)
@@ -268,8 +269,8 @@ function choose(k: string) {
 	selected.value = -1
 	draw()
 }
-function insert(name: string, distance: string) {
-	const marker = place(markers.value,{ kind:kind.value,x:0,y:0,name,distance },road.value)
+function insert(name: string) {
+	const marker = place(markers.value,{ kind:kind.value,x:0,y:0,name,distance:'' },road.value)
 	if (!marker) return tip('空间不足，请调整图标位置')
 	markers.value.push(marker)
 	hiddenKinds.value = hiddenKinds.value.filter(k => k != marker.kind)
@@ -278,57 +279,78 @@ function insert(name: string, distance: string) {
 	draw()
 }
 const dialogMode = ref('')
+const editingInterval = computed(() => dialogMode.value == 'interval')
+const intervalFocused = ref(false)
+let intervalFocusTimer = 0
 let editingSegment = -1
 let editingShop = -1
 const dialogTitle = computed(() => {
 	if (dialogMode.value == 'inspected') return '被勘验店铺名称'
+	if (dialogMode.value == 'interval') return '与周边最近零售点间距'
 	if (dialogMode.value == 'road') return '道路名称'
-	return dialogMode.value == 'name' ? '店铺名称' : '距被勘验店铺的距离'
+	return '店铺名称'
 })
 const nameInput = ref('')
 const distanceInput = ref('')
+function confirmNameInput(value: string) {
+	if (!dialogMode.value || editingInterval.value) return
+	nameInput.value = value
+	confirmDialog()
+}
+function confirmIntervalInput(value: string) {
+	if (!editingInterval.value) return
+	distanceInput.value = value
+	confirmDialog()
+}
+function cancelDialog() {
+	clearTimeout(intervalFocusTimer)
+	intervalFocused.value = false
+	dialogMode.value = ''
+	nameInput.value = ''
+	distanceInput.value = ''
+	editingShop = -1
+	editingSegment = -1
+}
 function openShop(index: number) {
 	editingShop = index
 	nameInput.value = index < 0 ? '' : markers.value[index].name
-	distanceInput.value = index < 0 ? '' : markers.value[index].distance
+	distanceInput.value = index == 0 ? markers.value[0].distance : ''
 	dialogMode.value = index == 0 ? 'inspected' : 'name'
 }
 function confirmDialog() {
+	if (!dialogMode.value) return
+	const name = nameInput.value.trim()
+	if (!name) return tip('请输入'+dialogTitle.value)
 	if (dialogMode.value == 'inspected') {
-		const name = nameInput.value.trim()
-		if (!name) return tip('请输入店铺名称')
+		nameInput.value = name
+		dialogMode.value = 'interval'
+		// The native input must be visible and the text keyboard must release focus first.
+		intervalFocusTimer = setTimeout(() => {
+			if (editingInterval.value) intervalFocused.value = true
+		}, 220)
+		return
+	}
+	if (dialogMode.value == 'interval') {
+		const value = formatDistance(distanceInput.value)
+		if (value == null) return tip('间距须 ≥ 0，最多两位小数')
 		markers.value[0].name = name
-		labels = layout(markers.value,road.value) ?? labels
-		dialogMode.value = ''
-		draw()
-		return
-	}
-	if (dialogMode.value == 'name' || dialogMode.value == 'road') {
-		nameInput.value = nameInput.value.trim()
-		if (!nameInput.value) return tip('请输入'+dialogTitle.value)
-		if (dialogMode.value == 'road') {
-			templateRoad.value[editingSegment].name = nameInput.value
-			dialogMode.value = ''
-			draw()
-			return
+		markers.value[0].distance = value
+	} else if (dialogMode.value == 'road') {
+		templateRoad.value[editingSegment].name = name
+	} else {
+		if (editingShop < 0) {
+			cancelDialog()
+			return insert(name)
 		}
-		dialogMode.value = 'distance'
-		return
+		markers.value[editingShop].name = name
 	}
-	if (dialogMode.value != 'distance') return
-	const value = formatDistance(distanceInput.value)
-	if (value == null) return tip('距离须 ≥ 0，最多两位小数')
-	dialogMode.value = ''
-	if (editingShop < 0) return insert(nameInput.value,value)
-	const shop = markers.value[editingShop]
-	shop.name = nameInput.value
-	shop.distance = value
-	// Keep existing label bounds if a longer name cannot be placed at full width.
+	cancelDialog()
+	// Keep the existing label bounds when a longer name cannot be placed.
 	labels = layout(markers.value,road.value) ?? labels
 	draw()
 }
 function add() {
-	if (kind.value != '附近店铺') return insert('','')
+	if (kind.value != '附近店铺') return insert('')
 	openShop(-1)
 }
 function remove() {
@@ -450,8 +472,10 @@ function exportImage() {
 <style>
 .editor-mask { position:fixed; top:0; bottom:0; left:0; right:0; z-index:100; background-color:rgba(15,23,42,0.4); justify-content:center; align-items:center; }
 .editor-dialog { width:82%; max-width:340px; padding:20px; border-radius:18px; background-color:white; }
-.editor-field { margin:16px 3px 4px; padding:0 12px; border:1px solid #5385ff; border-radius:10px; }
-.editor-input { flex:1; height:44px; font-size:16px; }
+.editor-field { position:relative; align-self:stretch; height:46px; box-sizing:border-box; margin:16px 3px 4px; border:1px solid #5385ff; border-radius:10px; }
+.editor-input { position:absolute; left:12px; right:12px; top:0; height:44px; font-size:16px; }
+.editor-interval { right:36px; }
+.editor-unit { position:absolute; right:12px; top:0; line-height:44px; }
 .page { height:100vh; background-color:#eaf2ff; background-image:linear-gradient(to bottom,#dcecff,#f2f7ff); padding:12px 12px calc(98px + env(safe-area-inset-bottom)); overflow:hidden; }
 .board { align-items:center; background-color:#eff5fb; border-radius:22px; padding:6px 6px 0; box-shadow:0 6px 20px rgba(45,80,130,0.08); }
 .map { border-radius:17px; overflow:hidden; background-color:#eff5fb; }
