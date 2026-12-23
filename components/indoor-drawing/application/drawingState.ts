@@ -21,9 +21,8 @@ export function createDrawingState() {
 		isDoorDeletedByUser: false,
 		viewport: { zoom: 1, panX: 0, panY: 0 },
 		gesture: {
-			mode: 'none', startX: 0, startY: 0, startZoom: 1,
-			startPanX: 0, startPanY: 0, startDistance: 0,
-			freeTouchConsumed: false
+			mode: 'none', start: { x: 0, y: 0 }, startDistance: 0,
+			initial: { zoom: 1, panX: 0, panY: 0 }
 		}
 	})
 }

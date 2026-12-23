@@ -1,6 +1,6 @@
-import { drawDoor, drawCabinet, drawLegends, COLOR_CABINET, COLOR_WAREHOUSE, COLOR_NON_OPERATING_STROKE } from './canvas'
-import type { Viewport } from '../../domain/freeDrawing'
-import { boxHeightScale, BoxObject, DrawingObjects, HitResult, Selection } from '../../domain/objects'
+import { drawDoor, drawCabinet, drawLegends } from './canvas'
+import type { Viewport } from '../../domain/viewport'
+import { boxHeightScale, type BoxKind, BoxObject, DrawingObjects, HitResult, Selection } from '../../domain/objects'
 
 type DrawLayer = (ctx: CanvasRenderingContext2D, width: number, height: number) => void
 
@@ -30,18 +30,18 @@ export function renderScene(ctx: CanvasRenderingContext2D, props: CanvasLayers, 
 
 	if (props.isClosed) {
 		const { objects, selection, interaction } = scene
-		const drawBox = (kind: string, box: BoxObject, color: string, index: number = -1) => {
+		const drawBox = (kind: BoxKind, box: BoxObject, index: number = -1) => {
 			const selected = selection.kind === kind && selection.index === index
 			const style = kind === 'cabinet' ? props.cabinetStyle : 'default'
-			drawCabinet(ctx, box.x, box.y, box.angle, style, color,
+			drawCabinet(ctx, box.x, box.y, box.angle, style,
 				box.scale, boxHeightScale(box), selected, viewport.zoom, kind)
 		}
-		if (objects.cabinetVisible) drawBox('cabinet', objects.cabinet, COLOR_CABINET)
-		if (objects.warehouse != null) drawBox('warehouse', objects.warehouse, COLOR_WAREHOUSE)
+		if (objects.cabinetVisible) drawBox('cabinet', objects.cabinet)
+		if (objects.warehouse != null) drawBox('warehouse', objects.warehouse)
 		for (let i = 0; i < objects.shelves.length; i++) {
-			drawBox('shelf', objects.shelves[i], '#6BAF92', i)
+			drawBox('shelf', objects.shelves[i], i)
 		}
-		if (objects.nonOperating != null) drawBox('nonOperating', objects.nonOperating, COLOR_NON_OPERATING_STROKE)
+		if (objects.nonOperating != null) drawBox('nonOperating', objects.nonOperating)
 		for (let i = 0; i < objects.doors.length; i++) {
 			const door = objects.doors[i]
 			const action = interaction?.kind === 'door' && interaction.index === i ? interaction.action : ''

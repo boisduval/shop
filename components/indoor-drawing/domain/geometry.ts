@@ -1,5 +1,3 @@
-import type { Record } from '../../../utils/types'
-
 /**
  * 坐标点接口
  */
@@ -25,7 +23,7 @@ export function snapDoorToWall(
 	doorPos: Point,
 	segments: WallSegment[],
 	threshold: number = 20.0
-): Record<string, any> {
+): { x: number, y: number, angle: number, isSnapped: boolean } {
 	let minDistance = 999999.0
 	let bestX = doorPos.x
 	let bestY = doorPos.y
@@ -68,12 +66,7 @@ export function snapDoorToWall(
 		}
 	}
 
-	const res = {} as Record<string, any>
-	res['x'] = bestX
-	res['y'] = bestY
-	res['angle'] = bestAngle
-	res['isSnapped'] = isSnapped
-	return res
+	return { x: bestX, y: bestY, angle: bestAngle, isSnapped }
 }
 
 /**

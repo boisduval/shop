@@ -1,43 +1,5 @@
 import type { Point } from './geometry'
-
-
-/**
- * 视口变换参数结构体
- */
-export interface Viewport {
-	zoom: number
-	panX: number
-	panY: number
-}
-
-export function fitViewportToPoints(points: Point[], width: number, height: number, padding: number = 32.0): Viewport {
-	if (points.length === 0) return { zoom: 1.0, panX: 0.0, panY: 0.0 } as Viewport
-
-	let minX = points[0].x
-	let maxX = points[0].x
-	let minY = points[0].y
-	let maxY = points[0].y
-	for (let i = 1; i < points.length; i++) {
-		const point = points[i]
-		minX = Math.min(minX, point.x)
-		maxX = Math.max(maxX, point.x)
-		minY = Math.min(minY, point.y)
-		maxY = Math.max(maxY, point.y)
-	}
-
-	const boxWidth = Math.max(maxX - minX, 1.0)
-	const boxHeight = Math.max(maxY - minY, 1.0)
-	const availableWidth = Math.max(width - padding * 2.0, 1.0)
-	const availableHeight = Math.max(height - padding * 2.0, 1.0)
-	const zoom = Math.max(0.1, Math.min(4.0, Math.min(availableWidth / boxWidth, availableHeight / boxHeight)))
-	const centerX = (minX + maxX) / 2.0
-	const centerY = (minY + maxY) / 2.0
-	return {
-		zoom: zoom,
-		panX: width / 2.0 - centerX * zoom,
-		panY: height / 2.0 - centerY * zoom
-	} as Viewport
-}
+import type { Viewport } from './viewport'
 
 /**
  * 智能吸附与对准辅助线结构体

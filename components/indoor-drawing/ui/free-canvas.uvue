@@ -19,7 +19,7 @@
 				:pan-x="currentViewport.panX"
 				:pan-y="currentViewport.panY"
 				@selection-change="onSelectionChange"
-				@canvas-touchstart="onTouchStart"
+				:free-touch-start="onTouchStart"
 				@canvas-touchmove="onTouchMove"
 				@canvas-touchend="onTouchEnd"
 				@viewport-change="onViewportChange"
@@ -108,7 +108,7 @@
 		points, isClosed, isSnapEnabled, isExporting, statusTipText,
 		currentViewport, onViewportChange, toggleSnap, closeShape, undo, clear,
 		onTouchStart, onTouchMove, onTouchEnd, redraw, freeFrame, canvasWidth, canvasHeight
-	} = useFreeDrawing(commands, (area: number) => emit('update:area', area), requestLength)
+	} = useFreeDrawing(commands.redraw, (area: number) => emit('update:area', area), requestLength)
 
 	const drawFree = (ctx: CanvasRenderingContext2D, width: number, height: number) => {
 		canvasWidth.value = width

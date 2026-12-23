@@ -22,7 +22,7 @@
 	import { getFocusPoints } from '../domain/focus'
 	import { Point } from '../domain/geometry'
 	import { renderScene } from '../infrastructure/canvas/renderer'
-	import { Viewport, fitViewportToPoints } from '../domain/freeDrawing'
+	import { Viewport, fitViewportToPoints } from '../domain/viewport'
 	import { createInteractionService } from '../application/interactionService'
 
 	import { createDrawingState } from '../application/drawingState'
@@ -77,13 +77,17 @@
 			type: Function as PropType<(ctx : CanvasRenderingContext2D, width : number, height : number) => void>,
 			required: false
 		},
+		freeTouchStart: {
+			type: Function as PropType<(event: TouchEvent, hitObject: boolean) => boolean>,
+			required: false
+		},
 		freeViewport: {
 			type: Boolean,
 			default: false
 		}
 	})
 
-	const emit = defineEmits(['canvas-touchstart', 'canvas-touchmove', 'canvas-touchend', 'selection-change', 'viewport-change'])
+	const emit = defineEmits(['canvas-touchmove', 'canvas-touchend', 'selection-change', 'viewport-change'])
 	const emitSelectionChange = () => emit('selection-change', state.selection.kind !== 'none')
 
 	const dpr = uni.getWindowInfo().pixelRatio
@@ -98,8 +102,7 @@
 		handleDeleteSelected, handleAddDoor
 	} = objects
 	const {
-		onTouchStart, onTouchMove, onTouchEnd, hitTestObject,
-		setFreeTouchConsumed, viewZoom, viewPanX, viewPanY
+		onTouchStart, onTouchMove, onTouchEnd, viewZoom, viewPanX, viewPanY
 	} = createInteractionService(state, props, () => draw(), emit)
 
 	// 每次进出绘图步骤都会使上一轮测量、绘制和回焦失效。
@@ -202,9 +205,7 @@
 		addWarehouse: handleAddWarehouse,
 		addShelf: handleAddShelf,
 		addNonOperating: handleAddNonOperating,
-		deleteSelected: handleDeleteSelected,
-		hitTestObject: hitTestObject,
-		setFreeTouchConsumed: setFreeTouchConsumed
+		deleteSelected: handleDeleteSelected
 	})
 </script>
 

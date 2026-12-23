@@ -1,13 +1,16 @@
-import { DrawingState } from './drawingState'
-import { Door, getBox } from '../domain/objects'
+import { touchPoint } from './viewportGesture'
+import { panViewport, pinchViewport, pointDistance } from '../domain/viewport'
+import type { DrawingState } from './drawingState'
+import { type Door, getBox } from '../domain/objects'
 import { calculateDoorScaleAndPos, calculateCabinetScaleAndPos, calculateFreeRectScaleAndPos } from '../domain/controls'
-import { Point, generateWallSegments, snapDoorToWall } from '../domain/geometry'
+import { type Point, generateWallSegments, snapDoorToWall } from '../domain/geometry'
 import { hitTest } from '../domain/hitTest'
 
 export interface InteractionProps {
 	vertices: Point[]
 	isClosed: boolean
 	freeViewport: boolean
+	freeTouchStart?: (event: TouchEvent, hitObject: boolean) => boolean
 	cabinetStyle: string
 	zoom: number
 	panX: number
@@ -30,48 +33,27 @@ export function createInteractionService(
 	const findHit = (x: number, y: number) =>
 		hitTest(state.objects, state.selection, toObjectX(x), toObjectY(y), viewZoom())
 
-	const hitTestObject = (x : number, y : number) : boolean => {
-		if (!props.isClosed) return false
-		return findHit(x, y) != null
-	}
-
-	const setFreeTouchConsumed = (v : boolean) => {
-		gesture.freeTouchConsumed = v
-	}
-
-	const distanceBetweenTouches = (touches: TouchList) : number => {
-		if (touches.length < 2) return 0.0
-		const dx = touches[0].x - touches[1].x
-		const dy = touches[0].y - touches[1].y
-		return Math.sqrt(dx * dx + dy * dy)
+	const beginPinch = (e: TouchEvent) => {
+		gesture.mode = 'pinch'
+		gesture.startDistance = pointDistance(touchPoint(e, 0), touchPoint(e, 1))
+		gesture.initial = { ...viewport }
 	}
 
 	const onTouchStart = (e : TouchEvent) => {
-		gesture.freeTouchConsumed = false
-		emit('canvas-touchstart', e)
-		// free 模式下顶点拖拽与视口手势已由 free-canvas 处理，这里只接管物体交互
-		if (props.freeViewport && gesture.freeTouchConsumed) return
-		if (!props.freeViewport) {
-			if (e.touches.length >= 2) {
-				gesture.mode = 'pinch'
-				gesture.startDistance = distanceBetweenTouches(e.touches)
-				gesture.startZoom = viewZoom()
-				gesture.startPanX = viewPanX()
-				gesture.startPanY = viewPanY()
-				return
-			}
-			if (e.touches.length === 1) {
-				gesture.mode = 'pending'
-				gesture.startX = e.touches[0].x
-				gesture.startY = e.touches[0].y
-				gesture.startPanX = viewPanX()
-				gesture.startPanY = viewPanY()
-			}
+		if (e.touches.length === 0) return
+		if (!props.freeViewport && e.touches.length >= 2) {
+			beginPinch(e)
+			return
+		}
+
+		// 单指只查询一次。自由画布优先处理顶点和视口，物件继续使用同一命中结果。
+		const touch = e.touches[0]
+		const hit = props.isClosed && e.touches.length === 1 ? findHit(touch.x, touch.y) : null
+		if (props.freeViewport && props.freeTouchStart?.(e, hit != null)) {
+			state.interaction = null
+			return
 		}
 		if (!props.isClosed) return
-		if (e.touches.length === 0) return
-		const touch = e.touches[0]
-		const hit = findHit(touch.x, touch.y)
 		state.interaction = hit
 		if (hit != null) {
 			state.selection = { kind: hit.kind, index: hit.index }
@@ -85,44 +67,29 @@ export function createInteractionService(
 			state.selection.index = -1
 			draw()
 		}
-		if (gesture.mode === 'pending') gesture.mode = 'pan'
+		if (!props.freeViewport) {
+			gesture.mode = 'pan'
+			gesture.start = touchPoint(e, 0)
+			gesture.initial = { ...viewport }
+		}
 	}
 
 	const onTouchMove = (e : TouchEvent) => {
 		emit('canvas-touchmove', e)
-		// free 模式下顶点拖拽或视口平移已由 free-canvas 消费，不再处理物体拖动
-		if (props.freeViewport && gesture.freeTouchConsumed) return
 		if (!props.freeViewport) {
-			if (gesture.mode === 'pending' && state.interaction == null) {
-				const dx = e.touches[0].x - gesture.startX
-				const dy = e.touches[0].y - gesture.startY
-				if (dx * dx + dy * dy > 25.0) gesture.mode = 'pan'
-			}
 			if (e.touches.length >= 2) {
-				if (gesture.mode !== 'pinch') {
-					gesture.mode = 'pinch'
-					gesture.startDistance = distanceBetweenTouches(e.touches)
-					gesture.startZoom = viewZoom()
-					gesture.startPanX = viewPanX()
-					gesture.startPanY = viewPanY()
-				}
-				const distance = distanceBetweenTouches(e.touches)
-				if (gesture.startDistance > 0.0) {
-					const centerX = (e.touches[0].x + e.touches[1].x) / 2.0
-					const centerY = (e.touches[0].y + e.touches[1].y) / 2.0
-					const nextZoom = Math.max(0.25, Math.min(4.0, gesture.startZoom * distance / gesture.startDistance))
-					const startObjectX = (centerX - gesture.startPanX) / gesture.startZoom
-					const startObjectY = (centerY - gesture.startPanY) / gesture.startZoom
-					viewport.zoom = nextZoom
-					viewport.panX = centerX - startObjectX * nextZoom
-					viewport.panY = centerY - startObjectY * nextZoom
+				if (gesture.mode !== 'pinch') beginPinch(e)
+				if (gesture.startDistance > 0) {
+					const next = pinchViewport(gesture.initial, gesture.startDistance, touchPoint(e, 0), touchPoint(e, 1))
+					Object.assign(viewport, next)
 					draw()
 				}
 				return
 			}
 			if (e.touches.length === 1 && gesture.mode === 'pan') {
-				viewport.panX = gesture.startPanX + e.touches[0].x - gesture.startX
-				viewport.panY = gesture.startPanY + e.touches[0].y - gesture.startY
+				const next = panViewport(gesture.initial, gesture.start, touchPoint(e, 0))
+				viewport.panX = next.panX
+				viewport.panY = next.panY
 				draw()
 				return
 			}
@@ -147,9 +114,9 @@ export function createInteractionService(
 				door.angle = Math.atan2(vy - door.y, vx - door.x) + Math.PI / 2
 			} else {
 				const size = calculateDoorScaleAndPos(vx, vy, hit.x, hit.y, door.angle, hit.handle)
-				door.x = size['x'] as number
-				door.y = size['y'] as number
-				door.width = size['width'] as number
+				door.x = size.x
+				door.y = size.y
+				door.width = size.width
 			}
 		} else {
 			const box = getBox(state.objects, hit.kind, hit.index)
@@ -161,16 +128,16 @@ export function createInteractionService(
 				box.angle = Math.atan2(vy - box.y, vx - box.x) + Math.PI / 2
 			} else if (hit.kind === 'nonOperating') {
 				const size = calculateFreeRectScaleAndPos(vx, vy, hit.x, hit.y, box.angle, hit.handle, 20 / viewZoom())
-				box.x = size['x'] as number
-				box.y = size['y'] as number
-				box.scale = size['scaleX'] as number
-				box.scaleY = size['scaleY'] as number
+				box.x = size.x
+				box.y = size.y
+				box.scale = size.scaleX
+				box.scaleY = size.scaleY
 			} else {
 				const style = hit.kind === 'cabinet' ? props.cabinetStyle : 'default'
 				const size = calculateCabinetScaleAndPos(vx, vy, hit.x, hit.y, box.angle, hit.handle, style)
-				box.x = size['x'] as number
-				box.y = size['y'] as number
-				box.scale = size['scale'] as number
+				box.x = size.x
+				box.y = size.y
+				box.scale = size.scale
 			}
 		}
 		draw()
@@ -181,13 +148,13 @@ export function createInteractionService(
 		if (props.vertices.length < 3) return false
 		const segments = generateWallSegments(props.vertices)
 		let snap = snapDoorToWall(door, segments, dragging ? 60 / viewZoom() : 999999)
-		if (!snap['isSnapped']) {
+		if (!snap.isSnapped) {
 			if (!dragging) return false
 			snap = snapDoorToWall(door, segments, 999999)
 		}
-		door.x = snap['x'] as number
-		door.y = snap['y'] as number
-		const wall = snap['angle'] as number
+		door.x = snap.x
+		door.y = snap.y
+		const wall = snap.angle
 		const distance = (angle: number) => Math.abs(((door.angle - angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI)
 		door.angle = distance(wall) < distance(wall + Math.PI) ? wall : wall + Math.PI
 		return true
@@ -204,5 +171,5 @@ export function createInteractionService(
 		state.interaction = null
 	}
 
-	return { onTouchStart, onTouchMove, onTouchEnd, hitTestObject, setFreeTouchConsumed, viewZoom, viewPanX, viewPanY }
+	return { onTouchStart, onTouchMove, onTouchEnd, viewZoom, viewPanX, viewPanY }
 }

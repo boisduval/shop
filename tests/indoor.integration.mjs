@@ -15,6 +15,7 @@ registerHooks({
 		return next(specifier, context)
 	}
 })
+const { createInteractionService } = await import('../components/indoor-drawing/application/interactionService.ts')
 const { nextTick } = await import('vue')
 const { createDrawingState } = await import('../components/indoor-drawing/application/drawingState.ts')
 const { createObjectService } = await import('../components/indoor-drawing/application/objectService.ts')
@@ -53,8 +54,7 @@ test('切换梯形保留当前画布选择，切换矩形时重置', async () =>
 test('双击空白墙边中点修改长度，单击和拖动不弹窗，清空沿用最后发布的面积', () => {
 	const areas = []
 	const requests = []
-	const canvas = { redraw() {}, consumeTouch() {}, hitTestObject: () => false }
-	const drawing = useFreeDrawing(canvas, area => areas.push(area), (meters, apply) => {
+	const drawing = useFreeDrawing(() => {}, area => areas.push(area), (meters, apply) => {
 		requests.push(meters)
 		apply(6)
 	})
@@ -77,4 +77,50 @@ test('双击空白墙边中点修改长度，单击和拖动不弹窗，清空�
 	drawing.undo()
 	drawing.clear()
 	assert.deepEqual(areas, [25, 27.5])
+})
+
+const { createViewportGesture } = await import('../components/indoor-drawing/application/viewportGesture.ts')
+
+test('双指缩放保持中心，松开一指后从当前位置平移', () => {
+	let viewport = { zoom: 1, panX: 0, panY: 0 }
+	const gesture = createViewportGesture(() => viewport, next => { viewport = next })
+	const touch = (...xs) => ({ touches: xs.map(x => ({ x, y: 50 })) })
+	gesture.startPinch(touch(25, 75))
+	gesture.move(touch(0, 100))
+	assert.deepEqual(viewport, { zoom: 2, panX: -50, panY: -50 })
+	assert.equal(gesture.end(touch(100)), true)
+	gesture.move(touch(100))
+	gesture.move(touch(115))
+	assert.deepEqual(viewport, { zoom: 2, panX: -35, panY: -50 })
+	assert.equal(gesture.end(touch()), true)
+	assert.equal(gesture.move(touch(120)), false)
+})
+
+test('自由画布的顶点优先于物件，物件拖动不会平移视口', () => {
+	const state = createDrawingState()
+	const drawing = useFreeDrawing(() => {}, () => {}, () => {})
+	drawing.points.value = square()
+	drawing.closeShape()
+	const initial = drawing.currentViewport.value
+	const props = {
+		...initial, freeViewport: true, isClosed: true, vertices: drawing.points.value,
+		freeTouchStart: drawing.onTouchStart
+	}
+	const events = { 'canvas-touchmove': drawing.onTouchMove, 'canvas-touchend': drawing.onTouchEnd }
+	const interaction = createInteractionService(state, props, () => {}, (name, event) => events[name](event))
+	const start = (x, y) => interaction.onTouchStart({
+		touches: [{ x: x * initial.zoom + initial.panX, y: y * initial.zoom + initial.panY }]
+	})
+	state.objects.shelves.push({ x: 0, y: 0, scale: 1, angle: 0 }, { x: 100, y: 100, scale: 1, angle: 0 })
+	start(0, 0)
+	assert.equal(state.interaction, null)
+	assert.equal(drawing.freeFrame().draggedVertexIndex, 0)
+	interaction.onTouchEnd({ touches: [], changedTouches: [] })
+	start(100, 100)
+	assert.deepEqual(state.selection, { kind: 'shelf', index: 1 })
+	interaction.onTouchMove({ touches: [{ x: 170, y: 150 }] })
+	assert.ok(state.objects.shelves[1].x > 100)
+	assert.deepEqual(drawing.currentViewport.value, initial)
+	interaction.onTouchEnd({ touches: [], changedTouches: [] })
+	assert.equal(state.interaction, null)
 })

@@ -3,7 +3,11 @@ export const SHELF_SIZE = { width: 19, height: 26 }
 export const BOX_SIZE = { width: 45, height: 30 }
 export const HANDLE_GAP = 30
 
-export function controlBounds(kind: string, scaleX: number, scaleY: number, zoom: number) {
+export type BoxKind = 'cabinet' | 'warehouse' | 'shelf' | 'nonOperating'
+export type ObjectKind = BoxKind | 'door'
+export type InteractionAction = 'drag' | 'rotate' | 'scale'
+
+export function controlBounds(kind: BoxKind, scaleX: number, scaleY: number, zoom: number) {
 	if (kind === 'shelf') {
 		const unit = 30 * scaleX * zoom / 100
 		return { left: -33 * unit, right: 29 * unit, top: -36 * unit, bottom: 50 * unit }
@@ -42,19 +46,20 @@ export interface DrawingObjects {
 }
 
 export interface Selection {
-	kind: string
+	kind: ObjectKind | 'none'
 	index: number
 }
 
 export interface HitResult extends Selection {
-	action: string
+	kind: ObjectKind
+	action: InteractionAction
 	handle: number
 	// 移动时为触点相对中心的偏移，缩放时为对侧锚点。
 	x: number
 	y: number
 }
 
-export function getBox(objects: DrawingObjects, kind: string, index: number): BoxObject | null {
+export function getBox(objects: DrawingObjects, kind: Selection['kind'], index: number): BoxObject | null {
 	switch (kind) {
 		case 'cabinet': return objects.cabinetVisible ? objects.cabinet : null
 		case 'warehouse': return objects.warehouse

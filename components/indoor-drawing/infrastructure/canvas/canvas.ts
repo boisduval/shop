@@ -1,28 +1,23 @@
-import { BOX_SIZE, HANDLE_GAP, controlBounds } from '../../domain/objects'
+import { type BoxKind, BOX_SIZE, HANDLE_GAP, controlBounds } from '../../domain/objects'
 import { Point } from '../../domain/geometry'
 import { renderControlIcon } from './controlIcon'
 
 // 颜色常量定义
-export const COLOR_CABINET = '#B57474'
-export const COLOR_WAREHOUSE = '#F59E0B'
-export const COLOR_NON_OPERATING_FILL = '#D5D5D5'
-export const COLOR_NON_OPERATING_STROKE = '#8A8A8A'
-export const COLOR_DOOR = '#3B82F6'
+const objectStyles = {
+	cabinet: { label: '烟柜', color: '#B57474' },
+	warehouse: { label: '仓库', color: '#F59E0B' },
+	shelf: { label: '货架', color: '#6BAF92' },
+	nonOperating: { label: '非经营区域', color: '#8A8A8A' },
+	door: { label: '大门', color: '#3B82F6' }
+}
+const COLOR_NON_OPERATING_FILL = '#D5D5D5'
+const COLOR_DOOR = objectStyles.door.color
 export const COLOR_TEXT = '#64748B'
 export const COLOR_WALL_FILL = '#EAEAEA'
 export const COLOR_WALL_STROKE = '#8A8A8A'
 
 // 尺寸常量定义
 export const WALL_STROKE_WIDTH = 6.0
-
-function objectLabel(kind: string): string {
-	switch (kind) {
-		case 'warehouse': return '仓库'
-		case 'nonOperating': return '非经营区域'
-		case 'shelf': return '货架'
-		default: return '烟柜'
-	}
-}
 
 // 柜体、货架和区域共用绘制顺序及操作手柄。
 export function drawCabinet(
@@ -31,16 +26,15 @@ export function drawCabinet(
 	cabY: number,
 	angle: number,
 	type: string,
-	color: string,
 	scale: number,
 	scaleY: number,
 	isActive: boolean,
 	viewZoom: number,
-	kind: string = 'cabinet'
+	kind: BoxKind
 ) {
 	ctx.save()
 	ctx.translate(cabX, cabY)
-	const labelText = objectLabel(kind)
+	const { label: labelText, color } = objectStyles[kind]
 	ctx.rotate(angle)
 
 	ctx.fillStyle = color
@@ -85,7 +79,7 @@ export function drawCabinet(
 
 	if (kind === 'nonOperating') {
 		ctx.setLineDash([6, 4])
-		ctx.strokeStyle = COLOR_NON_OPERATING_STROKE
+		ctx.strokeStyle = objectStyles.nonOperating.color
 		ctx.lineWidth = 1.5
 		ctx.stroke()
 		ctx.setLineDash([])
@@ -373,8 +367,8 @@ export function drawLegends(
 ) {
 	ctx.save()
 
-	// 烟柜图例 (铁锈红 COLOR_CABINET)
-	ctx.fillStyle = COLOR_CABINET
+	// 烟柜图例
+	ctx.fillStyle = objectStyles.cabinet.color
 	ctx.beginPath()
 	ctx.arc(20, height - 12, 4, 0, Math.PI * 2)
 	ctx.fill()
@@ -383,25 +377,25 @@ export function drawLegends(
 	ctx.font = '10px sans-serif'
 	ctx.textAlign = 'left'
 	ctx.textBaseline = 'middle'
-	ctx.fillText('烟柜', 30, height - 12)
+	ctx.fillText(objectStyles.cabinet.label, 30, height - 12)
 
-	// 大门图例 (浅蓝色 COLOR_DOOR)
+	// 大门图例
 	ctx.fillStyle = COLOR_DOOR
 	ctx.beginPath()
 	ctx.arc(80, height - 12, 4, 0, Math.PI * 2)
 	ctx.fill()
 
 	ctx.fillStyle = COLOR_TEXT
-	ctx.fillText('大门', 90, height - 12)
+	ctx.fillText(objectStyles.door.label, 90, height - 12)
 
-	// 仓库图例 (绿色 COLOR_WAREHOUSE)
-	ctx.fillStyle = COLOR_WAREHOUSE
+	// 仓库图例
+	ctx.fillStyle = objectStyles.warehouse.color
 	ctx.beginPath()
 	ctx.arc(140, height - 12, 4, 0, Math.PI * 2)
 	ctx.fill()
 
 	ctx.fillStyle = COLOR_TEXT
-	ctx.fillText('仓库', 150, height - 12)
+	ctx.fillText(objectStyles.warehouse.label, 150, height - 12)
 
 	ctx.restore()
 }

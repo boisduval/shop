@@ -1,21 +1,15 @@
+import { type Viewport, fitViewportToPoints } from '../domain/viewport'
 import { createViewportGesture } from './viewportGesture'
 import { ref, computed } from 'vue'
 import { type Point, calculatePolygonArea } from '../domain/geometry'
 import type { FreeFrame } from '../domain/frames'
-import { type Viewport, type SnappedGuide, getFreeViewport, fitViewportToPoints, snapFreePoint, resizeEdge, isDoubleTap } from '../domain/freeDrawing'
-
-interface FreeCanvasActions {
-	redraw: () => void
-	consumeTouch: () => void
-	hitTestObject: (x: number, y: number) => boolean
-}
+import { type SnappedGuide, getFreeViewport, snapFreePoint, resizeEdge, isDoubleTap } from '../domain/freeDrawing'
 
 export function useFreeDrawing(
-	canvas: FreeCanvasActions,
+	redraw: () => void,
 	notifyArea: (area: number) => void,
 	requestLength: (meters: number, apply: (value: number) => void) => void
 ) {
-	const redraw = canvas.redraw
 	const points = ref<Point[]>([])
 	const isClosed = ref(false)
 	const isDrawingNew = ref(false)
@@ -94,15 +88,14 @@ export function useFreeDrawing(
 		redraw()
 	})
 
-	const onTouchStart = (e : TouchEvent) => {
+	const onTouchStart = (e: TouchEvent, hitObject: boolean = false): boolean => {
 		tapStart = null
 		if (isClosed.value && e.touches.length >= 2) {
 			lastTap = null
 			gesture.startPinch(e)
-			canvas.consumeTouch()
-			return
+			return true
 		}
-		if (e.touches.length === 0) return
+		if (e.touches.length === 0) return false
 		const tx = e.touches[0].x
 		const ty = e.touches[0].y
 		const vp = getViewport()
@@ -115,17 +108,14 @@ export function useFreeDrawing(
 				return dx * dx + dy * dy < hitRadius * hitRadius
 			})
 			if (index >= 0) {
-				canvas.consumeTouch()
 				draggedVertexIndex.value = index
 				redraw()
-				return
+				return true
 			}
 			tapStart = { x: tx, y: ty }
-			if (!canvas.hitTestObject(tx, ty)) {
-				gesture.startPan(e)
-				canvas.consumeTouch()
-			}
-			return
+			if (hitObject) return false
+			gesture.startPan(e)
+			return true
 		}
 
 		if (points.value.length === 0) {
@@ -143,6 +133,7 @@ export function useFreeDrawing(
 				redraw()
 			}
 		}
+		return true
 	}
 
 	const onTouchMove = (e : TouchEvent) => {

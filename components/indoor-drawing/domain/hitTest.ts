@@ -1,10 +1,10 @@
 import { BOX_SIZE, HANDLE_GAP, controlBounds, getBox, boxHeightScale } from './objects'
-import type { HitResult, DrawingObjects, Selection } from './objects'
+import type { HitResult, DrawingObjects, Selection, ObjectKind, BoxKind, InteractionAction } from './objects'
 import { getDoorRotationHandlePos } from './controls'
 
-const RECT_KINDS = ['cabinet', 'warehouse', 'shelf', 'nonOperating']
+const RECT_KINDS: BoxKind[] = ['cabinet', 'warehouse', 'shelf', 'nonOperating']
 
-function result(kind: string, action: string, index: number, x = 0, y = 0, handle = -1): HitResult {
+function result(kind: ObjectKind, action: InteractionAction, index: number, x = 0, y = 0, handle = -1): HitResult {
 	return { kind, action, index, x, y, handle }
 }
 
@@ -33,7 +33,7 @@ export function hitTest(objects: DrawingObjects, selected: Selection, vx: number
 	}
 
 	const rect = getBox(objects, kind, index)
-	if (rect != null) {
+	if (kind !== 'door' && kind !== 'none' && rect != null) {
 		const item = kind === 'shelf' ? selected.index : -1
 		const sin = Math.sin(rect.angle)
 		const cos = Math.cos(rect.angle)

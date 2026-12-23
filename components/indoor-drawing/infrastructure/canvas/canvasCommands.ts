@@ -20,11 +20,6 @@ export function createCanvasCommands(resolve: () => ComponentPublicInstance | nu
 	return {
 		exportImage, get3dData,
 		redraw: () => resolve()?.$callMethod('redraw'),
-		consumeTouch: () => resolve()?.$callMethod('setFreeTouchConsumed', true),
-		hitTestObject: (x: number, y: number) => {
-			const canvas = resolve()
-			return canvas != null && canvas.$callMethod('hitTestObject', x, y) as boolean
-		},
 		addDoor: () => resolve()?.$callMethod('addDoor'),
 		addWarehouse: () => resolve()?.$callMethod('addWarehouse'),
 		addShelf: () => resolve()?.$callMethod('addShelf'),

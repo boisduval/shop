@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { calculatePolygonArea, generateWallSegments, snapDoorToWall } from '../components/indoor-drawing/domain/geometry.ts'
-import { createViewportGesture } from '../components/indoor-drawing/application/viewportGesture.ts'
-import { fitViewportToPoints, resizeEdge } from '../components/indoor-drawing/domain/freeDrawing.ts'
+import { fitViewportToPoints, pinchViewport } from '../components/indoor-drawing/domain/viewport.ts'
+import { resizeEdge } from '../components/indoor-drawing/domain/freeDrawing.ts'
 import { createCanvasCommands } from '../components/indoor-drawing/infrastructure/canvas/canvasCommands.ts'
 import { toThreeData } from '../components/indoor-drawing/infrastructure/three/threeAdapter.ts'
 import test from 'node:test'
@@ -116,17 +116,10 @@ test('自由绘图修改普通边平移后续点，修改闭合边只移动末�
 	assert.deepEqual(resizeEdge(overlapping, 0, 4), overlapping)
 })
 
-test('双指缩放保持中心，松开一指后从当前位置平移', () => {
-	let viewport = { zoom: 1, panX: 0, panY: 0 }
-	const gesture = createViewportGesture(() => viewport, next => { viewport = next })
-	const touch = (...xs) => ({ touches: xs.map(x => ({ x, y: 50 })) })
-	gesture.startPinch(touch(25, 75))
-	gesture.move(touch(0, 100))
-	assert.deepEqual(viewport, { zoom: 2, panX: -50, panY: -50 })
-	assert.equal(gesture.end(touch(100)), true)
-	gesture.move(touch(100))
-	gesture.move(touch(115))
-	assert.deepEqual(viewport, { zoom: 2, panX: -35, panY: -50 })
-	assert.equal(gesture.end(touch()), true)
-	assert.equal(gesture.move(touch(120)), false)
+test('手势缩放限制在 0.25 到 4 倍，保持两指中心的画布坐标', () => {
+	const initial = { zoom: 1, panX: 10, panY: 20 }
+	for (const [distance, zoom] of [[10, 0.25], [200, 2], [500, 4]]) {
+		const next = pinchViewport(initial, 100, { x: 50 - distance / 2, y: 80 }, { x: 50 + distance / 2, y: 80 })
+		assert.deepEqual(next, { zoom, panX: 50 - 40 * zoom, panY: 80 - 60 * zoom })
+	}
 })

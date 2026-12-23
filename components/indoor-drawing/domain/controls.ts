@@ -1,5 +1,4 @@
 import { BOX_SIZE } from './objects'
-import type { Record } from '../../../utils/types'
 import type { Point } from './geometry'
 
 /**
@@ -28,18 +27,14 @@ export function calculateDoorScaleAndPos(
 	anchorY: number,
 	doorAngle: number,
 	draggedDoorEnd: number
-): Record<string, number> {
+): { x: number, y: number, width: number } {
 	const dist = Math.sqrt((tx - anchorX) * (tx - anchorX) + (ty - anchorY) * (ty - anchorY))
 	const width = Math.max(20.0, dist)
 	const offsetFactor = (draggedDoorEnd == 0) ? -0.5 : 0.5
 	const x = anchorX + offsetFactor * width * Math.cos(doorAngle)
 	const y = anchorY + offsetFactor * width * Math.sin(doorAngle)
 
-	const res = {} as Record<string, number>
-	res['x'] = x
-	res['y'] = y
-	res['width'] = width
-	return res
+	return { x, y, width }
 }
 
 /**
@@ -53,7 +48,7 @@ export function calculateCabinetScaleAndPos(
 	cabinetAngle: number,
 	draggedCornerIndex: number,
 	type: string
-): Record<string, number> {
+): { x: number, y: number, scale: number } {
 	const dist = Math.sqrt((tx - anchorX) * (tx - anchorX) + (ty - anchorY) * (ty - anchorY))
 
 	let halfW = BOX_SIZE.width / 2
@@ -74,11 +69,7 @@ export function calculateCabinetScaleAndPos(
 	const x = anchorX - cs * (alx_unscaled * Math.cos(cabinetAngle) - aly_unscaled * Math.sin(cabinetAngle))
 	const y = anchorY - cs * (alx_unscaled * Math.sin(cabinetAngle) + aly_unscaled * Math.cos(cabinetAngle))
 
-	const res = {} as Record<string, number>
-	res['x'] = x
-	res['y'] = y
-	res['scale'] = cs
-	return res
+	return { x, y, scale: cs }
 }
 
 /**
@@ -92,7 +83,7 @@ export function calculateFreeRectScaleAndPos(
 	angle: number,
 	draggedCornerIndex: number,
 	minSize: number
-): Record<string, number> {
+): { x: number, y: number, scaleX: number, scaleY: number } {
 	const dx = tx - anchorX
 	const dy = ty - anchorY
 	const c = Math.cos(angle)
@@ -110,10 +101,5 @@ export function calculateFreeRectScaleAndPos(
 	const x = anchorX - (oppX * c - oppY * s)
 	const y = anchorY - (oppX * s + oppY * c)
 
-	const res = {} as Record<string, number>
-	res['x'] = x
-	res['y'] = y
-	res['scaleX'] = scaleX
-	res['scaleY'] = scaleY
-	return res
+	return { x, y, scaleX, scaleY }
 }

@@ -1,5 +1,6 @@
 import type { Point } from './geometry'
-import type { Viewport, SnappedGuide } from './freeDrawing'
+import type { Viewport } from './viewport'
+import type { SnappedGuide } from './freeDrawing'
 import type { Record } from '../../../utils/types'
 
 export interface FreeFrame {

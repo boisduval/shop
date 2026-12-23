@@ -1,5 +1,5 @@
 import type { DrawingState } from './drawingState'
-import { type Door, createNextShelf } from '../domain/objects'
+import { type Door, type Selection, createNextShelf } from '../domain/objects'
 import { type Point, generateWallSegments, snapDoorToWall } from '../domain/geometry'
 
 export function createObjectService(state: DrawingState, props: { vertices: Point[] }, draw: () => void) {
@@ -31,7 +31,7 @@ export function createObjectService(state: DrawingState, props: { vertices: Poin
 		objects.cabinetVisible = true
 	}
 
-	const initRectObject = (kind: string) => {
+	const initRectObject = (kind: 'warehouse' | 'nonOperating') => {
 		const bounds = getObjectBounds()
 		const x = props.vertices.length ? bounds.maxX - 35 : 200
 		const y = props.vertices.length ? bounds.minY + 30 : 100
@@ -48,10 +48,10 @@ export function createObjectService(state: DrawingState, props: { vertices: Poin
 			x = bounds.minX + 50 + objects.doors.length * 20
 			y = bounds.maxY
 			const snap = snapDoorToWall({ x, y } as Point, generateWallSegments(props.vertices), 999999)
-			if (snap['isSnapped'] as boolean) {
-				x = snap['x'] as number
-				y = snap['y'] as number
-				angle = snap['angle'] as number
+			if (snap.isSnapped) {
+				x = snap.x
+				y = snap.y
+				angle = snap.angle
 			}
 		}
 		return { x, y, angle, width: 40, thickness: 6 } as Door
@@ -91,7 +91,7 @@ export function createObjectService(state: DrawingState, props: { vertices: Poin
 		draw()
 	}
 
-	const select = (kind: string, index: number = -1) => {
+	const select = (kind: Selection['kind'], index: number = -1) => {
 		state.selection = { kind, index }
 		draw()
 	}
@@ -110,7 +110,7 @@ export function createObjectService(state: DrawingState, props: { vertices: Poin
 		select('shelf', shelves.length - 1)
 	}
 
-	const addArea = (kind: string) => {
+	const addArea = (kind: 'warehouse' | 'nonOperating') => {
 		initRectObject(kind)
 		select(kind)
 	}
