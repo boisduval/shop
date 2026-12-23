@@ -1,127 +1,92 @@
-import { DrawingState } from './drawingState'
-import { ObjectService } from './objectService'
+import type { DrawingState } from './drawingState'
+import type { ObjectService } from './objectService'
+import { BOX_SIZE, HANDLE_GAP, controlBounds } from '../domain/objects'
 import { getDoorRotationHandlePos } from '../domain/controls'
 
-export function createHitTest(state: DrawingState, objects: ObjectService, viewZoom: () => number, cabinetStyle: () => string) {
+export interface HitResult {
+	kind: string
+	action: string
+	index: number
+	handle: number
+	// 移动时为触点相对中心的偏移，缩放时为对侧锚点。
+	x: number
+	y: number
+}
+
+function result(kind: string, action: string, index: number, x = 0, y = 0, handle = -1): HitResult {
+	return { kind, action, index, x, y, handle }
+}
+
+// 查询只读。先判定已选对象的手柄，再按原有对象顺序检测本体。
+export function createHitTest(state: DrawingState, objects: ObjectService, viewZoom: () => number) {
 	const { isRectKind, readRectObj, RECT_KINDS } = objects
-
-	// 通用四角命中：命中返回角索引并把对角点写入 anchor，未命中返回 -1
-	const hitTestCorners = (vx : number, vy : number, xs : number[], ys : number[], radius : number) : number => {
-		for (let i = 0; i < 4; i++) {
-			const dx = vx - xs[i]
-			const dy = vy - ys[i]
-			if (Math.sqrt(dx * dx + dy * dy) < radius) {
-				const opp = (i + 2) % 4
-				state.anchorX = xs[opp]
-				state.anchorY = ys[opp]
-				return i
-			}
-		}
-		return -1
-	}
-
-	// 纯命中测试：返回动作名，不修改选中状态。free-canvas 用它判断触摸是否落在物体上，
-	// 避免把物体拖动误判成视口平移。命中手柄时同时写入锚点供后续拖动使用。
-	const hitTestObjectAction = (vx : number, vy : number) : string => {
-		if (state.activeObjectType === 'door' && state.activeDoorIndex >= 0 && state.activeDoorIndex < state.doors.length) {
-			const door = state.doors[state.activeDoorIndex]
-			// 手柄为屏幕固定大小，命中位置需按 1/viewZoom 折算到模型坐标
-			const doorHandleDist = door.thickness / 2.0 + 30.0 / viewZoom()
-			const rp = getDoorRotationHandlePos(door.x, door.y, door.angle, doorHandleDist)
-			if (Math.sqrt((vx - rp.x) * (vx - rp.x) + (vy - rp.y) * (vy - rp.y)) < 25 / viewZoom()) return 'door-rotate'
-			const dp = getDoorRotationHandlePos(door.x, door.y, door.angle, -doorHandleDist)
-			if (Math.sqrt((vx - dp.x) * (vx - dp.x) + (vy - dp.y) * (vy - dp.y)) < 25 / viewZoom()) return 'door-drag'
-
-			const dAngle = door.angle
-			const dw = door.width
-			const dgx1 = door.x - dw / 2.0 * Math.cos(dAngle)
-			const dgy1 = door.y - dw / 2.0 * Math.sin(dAngle)
-			const dgx2 = door.x + dw / 2.0 * Math.cos(dAngle)
-			const dgy2 = door.y + dw / 2.0 * Math.sin(dAngle)
-			if (Math.sqrt((vx - dgx1) * (vx - dgx1) + (vy - dgy1) * (vy - dgy1)) < 20 / viewZoom()) {
-				state.draggedDoorEnd = 0
-				state.anchorX = dgx2
-				state.anchorY = dgy2
-				return 'door-scale'
-			} else if (Math.sqrt((vx - dgx2) * (vx - dgx2) + (vy - dgy2) * (vy - dgy2)) < 20 / viewZoom()) {
-				state.draggedDoorEnd = 1
-				state.anchorX = dgx1
-				state.anchorY = dgy1
-				return 'door-scale'
-			}
+	return (vx: number, vy: number): HitResult | null => {
+		const zoom = viewZoom()
+		const near = (x: number, y: number, radius: number): boolean => {
+			const dx = vx - x
+			const dy = vy - y
+			return Math.sqrt(dx * dx + dy * dy) < radius / zoom
 		}
 
-		if (isRectKind(state.activeObjectType)) {
-			const kind = state.activeObjectType
+		const kind = state.activeObjectType
+		const index = state.activeDoorIndex
+		if (kind === 'door' && index >= 0 && index < state.doors.length) {
+			const door = state.doors[index]
+			const distance = door.thickness / 2 + HANDLE_GAP / zoom
+			const rotate = getDoorRotationHandlePos(door.x, door.y, door.angle, distance)
+			const drag = getDoorRotationHandlePos(door.x, door.y, door.angle, -distance)
+			if (near(rotate.x, rotate.y, 25)) return result(kind, 'rotate', index)
+			if (near(drag.x, drag.y, 25)) return result(kind, 'drag', index)
+
+			const dx = door.width / 2 * Math.cos(door.angle)
+			const dy = door.width / 2 * Math.sin(door.angle)
+			if (near(door.x - dx, door.y - dy, 20)) return result(kind, 'scale', index, door.x + dx, door.y + dy, 0)
+			if (near(door.x + dx, door.y + dy, 20)) return result(kind, 'scale', index, door.x - dx, door.y - dy, 1)
+		}
+
+		if (isRectKind(kind)) {
 			const rect = readRectObj(kind)
 			if (rect.initialized) {
-				const isShelf = kind === 'shelf'
-				// 手柄按屏幕固定大小绘制，命中位置折算回模型坐标
-				const handleDist = 15.0 * rect.scaleY + 30.0 / viewZoom()
-				const cDragX = rect.x - handleDist * Math.sin(rect.angle)
-				const cDragY = rect.y + handleDist * Math.cos(rect.angle)
-				const cRotX = rect.x + handleDist * Math.sin(rect.angle)
-				const cRotY = rect.y - handleDist * Math.cos(rect.angle)
-				if (Math.sqrt((vx - cRotX) * (vx - cRotX) + (vy - cRotY) * (vy - cRotY)) < 25 / viewZoom()) return kind + '-rotate'
-				if (Math.sqrt((vx - cDragX) * (vx - cDragX) + (vy - cDragY) * (vy - cDragY)) < 25 / viewZoom()) {
-					state.dragStartOffsetX = vx - rect.x
-					state.dragStartOffsetY = vy - rect.y
-					return kind + '-drag'
+				const item = kind === 'shelf' ? state.activeShelfIndex : -1
+				const sin = Math.sin(rect.angle)
+				const cos = Math.cos(rect.angle)
+				const distance = BOX_SIZE.height / 2 * rect.scaleY + HANDLE_GAP / zoom
+				if (near(rect.x + distance * sin, rect.y - distance * cos, 25)) return result(kind, 'rotate', item)
+				if (near(rect.x - distance * sin, rect.y + distance * cos, 25)) {
+					return result(kind, 'drag', item, vx - rect.x, vy - rect.y)
 				}
-
-				const shelfUnit = 30 * rect.scaleX / 100
-				const clx = isShelf ? [-33 * shelfUnit, 29 * shelfUnit, 29 * shelfUnit, -33 * shelfUnit] : [-22.5 * rect.scaleX, 22.5 * rect.scaleX, 22.5 * rect.scaleX, -22.5 * rect.scaleX]
-				const cly = isShelf ? [-36 * shelfUnit, -36 * shelfUnit, 50 * shelfUnit, 50 * shelfUnit] : [-15 * rect.scaleY, -15 * rect.scaleY, 15 * rect.scaleY, 15 * rect.scaleY]
-				const xs : number[] = []
-				const ys : number[] = []
+				const box = controlBounds(kind, rect.scaleX, rect.scaleY, 1)
+				const xs = [box.left, box.right, box.right, box.left]
+				const ys = [box.top, box.top, box.bottom, box.bottom]
+				const x = (i: number) => rect.x + xs[i] * cos - ys[i] * sin
+				const y = (i: number) => rect.y + xs[i] * sin + ys[i] * cos
 				for (let i = 0; i < 4; i++) {
-					xs.push(rect.x + clx[i] * Math.cos(rect.angle) - cly[i] * Math.sin(rect.angle))
-					ys.push(rect.y + clx[i] * Math.sin(rect.angle) + cly[i] * Math.cos(rect.angle))
-				}
-				const cornerIdx = hitTestCorners(vx, vy, xs, ys, 20 / viewZoom())
-				if (cornerIdx >= 0) {
-					state.draggedCornerIndex = cornerIdx
-					return kind + '-scale'
+					if (near(x(i), y(i), 20)) {
+						const opposite = (i + 2) % 4
+						return result(kind, 'scale', item, x(opposite), y(opposite), i)
+					}
 				}
 			}
 		}
 
 		for (let i = 0; i < state.doors.length; i++) {
 			const door = state.doors[i]
-			if (Math.sqrt((vx - door.x) * (vx - door.x) + (vy - door.y) * (vy - door.y)) < 25.0 / viewZoom()) {
-				state.activeDoorIndex = i
-				return 'door-drag'
-			}
+			if (near(door.x, door.y, 25)) return result('door', 'drag', i)
 		}
 
-		for (let i = 0; i < RECT_KINDS.length; i++) {
-			const kind = RECT_KINDS[i]
-			if (kind === 'shelf') {
-				for (let j = 0; j < state.shelves.length; j++) {
-					const shelf = state.shelves[j]
-					const dx = vx - shelf.x
-					const dy = vy - shelf.y
-					if (Math.sqrt(dx * dx + dy * dy) < 30.0 / viewZoom()) {
-						state.activeShelfIndex = j
-						state.dragStartOffsetX = dx
-						state.dragStartOffsetY = dy
-						return 'shelf-drag'
-					}
+		for (const target of RECT_KINDS) {
+			if (target === 'shelf') {
+				for (let i = 0; i < state.shelves.length; i++) {
+					const shelf = state.shelves[i]
+					if (near(shelf.x, shelf.y, 30)) return result(target, 'drag', i, vx - shelf.x, vy - shelf.y)
 				}
-				continue
-			}
-			const rect = readRectObj(kind)
-			if (!rect.initialized) continue
-			const dx = vx - rect.x
-			const dy = vy - rect.y
-			if (Math.sqrt(dx * dx + dy * dy) < 30.0 / viewZoom()) {
-				state.dragStartOffsetX = dx
-				state.dragStartOffsetY = dy
-				return kind + '-drag'
+			} else {
+				const rect = readRectObj(target)
+				if (rect.initialized && near(rect.x, rect.y, 30)) {
+					return result(target, 'drag', -1, vx - rect.x, vy - rect.y)
+				}
 			}
 		}
-		return 'none'
+		return null
 	}
-
-	return hitTestObjectAction
 }

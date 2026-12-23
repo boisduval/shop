@@ -76,7 +76,7 @@ export function renderScene(ctx: CanvasRenderingContext2D, props: CanvasLayers, 
 				scene.warehouseScale,
 				scene.activeObjectType === 'warehouse',
 				viewport.zoom,
-				'仓库'
+				'warehouse'
 			)
 		}
 
@@ -93,7 +93,7 @@ export function renderScene(ctx: CanvasRenderingContext2D, props: CanvasLayers, 
 				shelf.scale,
 				scene.activeObjectType === 'shelf' && scene.activeShelfIndex === i,
 				viewport.zoom,
-				'货架'
+				'shelf'
 			)
 		}
 
@@ -109,7 +109,7 @@ export function renderScene(ctx: CanvasRenderingContext2D, props: CanvasLayers, 
 				scene.nonOperatingScaleY,
 				scene.activeObjectType === 'nonOperating',
 				viewport.zoom,
-				'非经营区域'
+				'nonOperating'
 			)
 		}
 

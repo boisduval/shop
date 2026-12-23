@@ -1,3 +1,4 @@
+import { BOX_SIZE } from './objects'
 import type { Record } from '../../../utils/types'
 import type { Point } from './geometry'
 
@@ -55,11 +56,10 @@ export function calculateCabinetScaleAndPos(
 ): Record<string, number> {
 	const dist = Math.sqrt((tx - anchorX) * (tx - anchorX) + (ty - anchorY) * (ty - anchorY))
 
-	let halfW = 22.5
-	let halfH = 15.0
+	let halfW = BOX_SIZE.width / 2
+	const halfH = BOX_SIZE.height / 2
 	if (type === 'l_shape' || type === 'l_shape_mirror') {
 		halfW = 25.0
-		halfH = 15.0
 	}
 
 	const initialDiag = Math.sqrt(halfW * halfW + halfH * halfH) * 2.0
@@ -100,11 +100,13 @@ export function calculateFreeRectScaleAndPos(
 	const localX = dx * c + dy * s
 	const localY = -dx * s + dy * c
 
-	const scaleX = Math.max(minSize, Math.abs(localX)) / 45.0
-	const scaleY = Math.max(minSize, Math.abs(localY)) / 30.0
+	const scaleX = Math.max(minSize, Math.abs(localX)) / BOX_SIZE.width
+	const scaleY = Math.max(minSize, Math.abs(localY)) / BOX_SIZE.height
 	const oppIdx = (draggedCornerIndex + 2) % 4
-	const oppX = [-22.5, 22.5, 22.5, -22.5][oppIdx] * scaleX
-	const oppY = [-15.0, -15.0, 15.0, 15.0][oppIdx] * scaleY
+	const halfW = BOX_SIZE.width / 2
+	const halfH = BOX_SIZE.height / 2
+	const oppX = [-halfW, halfW, halfW, -halfW][oppIdx] * scaleX
+	const oppY = [-halfH, -halfH, halfH, halfH][oppIdx] * scaleY
 	const x = anchorX - (oppX * c - oppY * s)
 	const y = anchorY - (oppX * s + oppY * c)
 

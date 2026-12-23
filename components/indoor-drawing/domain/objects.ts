@@ -1,3 +1,18 @@
+// 货架的图形不对称。摆放与回焦沿用近似包围盒，手柄沿用原始图形的四角。
+export const SHELF_SIZE = { width: 19, height: 26 }
+export const BOX_SIZE = { width: 45, height: 30 }
+export const HANDLE_GAP = 30
+
+export function controlBounds(kind: string, scaleX: number, scaleY: number, zoom: number) {
+	if (kind === 'shelf') {
+		const unit = 30 * scaleX * zoom / 100
+		return { left: -33 * unit, right: 29 * unit, top: -36 * unit, bottom: 50 * unit }
+	}
+	const x = BOX_SIZE.width / 2 * scaleX * zoom
+	const y = BOX_SIZE.height / 2 * scaleY * zoom
+	return { left: -x, right: x, top: -y, bottom: y }
+}
+
 export interface Door {
 	x: number
 	y: number
@@ -20,7 +35,7 @@ export function createNextShelf(maxX: number, minY: number, previous: Shelf | nu
 	}
 
 	const angle = previous.angle
-	const width = (19.0 * Math.abs(Math.cos(angle)) + 26.0 * Math.abs(Math.sin(angle))) * previous.scale
+	const width = (SHELF_SIZE.width * Math.abs(Math.cos(angle)) + SHELF_SIZE.height * Math.abs(Math.sin(angle))) * previous.scale
 	return {
 		x: previous.x + width + 12.0,
 		y: previous.y,

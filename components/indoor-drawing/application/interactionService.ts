@@ -23,7 +23,7 @@ export function createInteractionService(
 ) {
 	const {
 		RECT_KINDS, readRectObj, writeRectObj, readRectFlags,
-		setRectFlag, resetRectFlags, hasRectInteraction, rectActionKind
+		setRectFlag, resetRectFlags, hasRectInteraction
 	} = objects
 	const viewZoom = () : number => props.freeViewport ? props.zoom : state.viewportZoom
 	const viewPanX = () : number => props.freeViewport ? props.panX : state.viewportPanX
@@ -31,7 +31,7 @@ export function createInteractionService(
 	const toObjectX = (x : number) : number => (x - viewPanX()) / viewZoom()
 	const toObjectY = (y : number) : number => (y - viewPanY()) / viewZoom()
 
-	const hitTestObjectAction = createHitTest(state, objects, viewZoom, () => props.cabinetStyle)
+	const hitTestObjectAction = createHitTest(state, objects, viewZoom)
 
 	// 统一清除所有物体的拖动/旋转/缩放中间状态
 	const resetInteractionFlags = () => {
@@ -43,7 +43,7 @@ export function createInteractionService(
 
 	const hitTestObject = (x : number, y : number) : boolean => {
 		if (!props.isClosed) return false
-		return hitTestObjectAction(toObjectX(x), toObjectY(y)) !== 'none'
+		return hitTestObjectAction(toObjectX(x), toObjectY(y)) != null
 	}
 
 	const setFreeTouchConsumed = (v : boolean) => {
@@ -84,35 +84,29 @@ export function createInteractionService(
 		const touch = e.touches[0]
 		const vx = toObjectX(touch.x)
 		const vy = toObjectY(touch.y)
-		const action = hitTestObjectAction(vx, vy)
-
-		if (action === 'door-rotate') {
-			state.isRotating = true
-			return
-		} else if (action === 'door-scale') {
-			state.isScalingDoor = true
-			return
-		} else if (action === 'door-drag') {
-			state.activeObjectType = 'door'
-			state.isDragging = true
-			draw()
-			return
-		} else {
-			const kind = rectActionKind(action)
-			if (kind !== '') {
-				if (action === kind + '-rotate') {
-					setRectFlag(kind, 'rotating', true)
-					return
-				} else if (action === kind + '-drag') {
-					state.activeObjectType = kind
-					setRectFlag(kind, 'dragging', true)
-					draw()
-					return
-				} else if (action === kind + '-scale') {
-					setRectFlag(kind, 'scaling', true)
-					return
-				}
+		const hit = hitTestObjectAction(vx, vy)
+		if (hit != null) {
+			state.activeObjectType = hit.kind
+			if (hit.kind === 'door') state.activeDoorIndex = hit.index
+			if (hit.kind === 'shelf') state.activeShelfIndex = hit.index
+			if (hit.action === 'scale') {
+				state.anchorX = hit.x
+				state.anchorY = hit.y
+				if (hit.kind === 'door') state.draggedDoorEnd = hit.handle
+				else state.draggedCornerIndex = hit.handle
+			} else if (hit.action === 'drag') {
+				state.dragStartOffsetX = hit.x
+				state.dragStartOffsetY = hit.y
 			}
+			if (hit.kind === 'door') {
+				state.isDragging = hit.action === 'drag'
+				state.isRotating = hit.action === 'rotate'
+				state.isScalingDoor = hit.action === 'scale'
+			} else {
+				setRectFlag(hit.kind, hit.action === 'drag' ? 'dragging' : hit.action === 'rotate' ? 'rotating' : 'scaling', true)
+			}
+			if (hit.action === 'drag') draw()
+			return
 		}
 
 		// 点击空白处，清除选中状态

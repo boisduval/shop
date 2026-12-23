@@ -5,7 +5,7 @@ import { createCanvasCommands } from '../components/indoor-drawing/infrastructur
 import { toThreeData } from '../components/indoor-drawing/infrastructure/three/threeAdapter.ts'
 import test from 'node:test'
 import { getTrapezoidPreset, isTrapezoid } from '../components/indoor-drawing/domain/shapes.ts'
-import { createNextShelf } from '../components/indoor-drawing/domain/objects.ts'
+import { controlBounds, createNextShelf } from '../components/indoor-drawing/domain/objects.ts'
 
 test('三种梯形沿用原上底、下底和偏移，切换时不重置高度', () => {
 	for (const [shape, top, bottom, offset] of [
@@ -93,4 +93,13 @@ test('视口居中后，首尾点仍能按同一组参数还原', () => {
 		const screenX = p.x * view.zoom + view.panX
 		assert.ok(Math.abs((screenX - view.panX) / view.zoom - p.x) < 1e-9)
 	}
+})
+
+test('货架手柄保留非对称边界，非经营区支持独立缩放', () => {
+	assert.deepEqual(controlBounds('shelf', 1, 1, 2), {
+		left: -33 * 0.6, right: 29 * 0.6, top: -36 * 0.6, bottom: 30
+	})
+	assert.deepEqual(controlBounds('nonOperating', 2, 3, 2), {
+		left: -90, right: 90, top: -90, bottom: 90
+	})
 })

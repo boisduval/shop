@@ -100,14 +100,6 @@ export function createObjectService(state: DrawingState, props: { vertices: Poin
 		}
 		return false
 	}
-	const rectActionKind = (action : string) : string => {
-		if (action === 'cabinet-rotate' || action === 'cabinet-drag' || action === 'cabinet-scale') return 'cabinet'
-		if (action === 'warehouse-rotate' || action === 'warehouse-drag' || action === 'warehouse-scale') return 'warehouse'
-		if (action === 'shelf-rotate' || action === 'shelf-drag' || action === 'shelf-scale') return 'shelf'
-		if (action === 'nonOperating-rotate' || action === 'nonOperating-drag' || action === 'nonOperating-scale') return 'nonOperating'
-		return ''
-	}
-
 	const initCabinet = () => {
 		if (props.vertices.length > 0) {
 			let minX = props.vertices[0].x
@@ -262,7 +254,7 @@ export function createObjectService(state: DrawingState, props: { vertices: Poin
 		RECT_KINDS, isRectKind, readRectObj,
 		writeRectObj, readRectFlags, setRectFlag,
 		resetRectFlags, setRectInitialized, hasRectInteraction,
-		rectActionKind, initCabinet, initRectObject,
+		initCabinet, initRectObject,
 		initFirstDoor, handleAddWarehouse, handleAddShelf,
 		handleAddNonOperating, handleDeleteSelected, handleAddDoor
 	}

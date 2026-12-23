@@ -19,6 +19,7 @@
 
 <script setup lang="uts">
 	import { watch, PropType, getCurrentInstance, onMounted } from 'vue'
+	import { BOX_SIZE, SHELF_SIZE } from '../domain/objects'
 	import { Point } from '../domain/geometry'
 	import { renderScene } from '../infrastructure/canvas/renderer'
 	import { Viewport, fitViewportToPoints } from '../domain/freeDrawing'
@@ -212,13 +213,13 @@
 			const door = state.doors[i]
 			addRotatedBox(door.x, door.y, door.width, door.thickness, door.angle)
 		}
-		if (state.isCabinetInitialized) addRotatedBox(state.cabinetX, state.cabinetY, 45.0 * state.cabinetScale, 30.0 * state.cabinetScale, state.cabinetAngle)
-		if (state.isWarehouseInitialized) addRotatedBox(state.warehouseX, state.warehouseY, 45.0 * state.warehouseScale, 30.0 * state.warehouseScale, state.warehouseAngle)
+		if (state.isCabinetInitialized) addRotatedBox(state.cabinetX, state.cabinetY, BOX_SIZE.width * state.cabinetScale, BOX_SIZE.height * state.cabinetScale, state.cabinetAngle)
+		if (state.isWarehouseInitialized) addRotatedBox(state.warehouseX, state.warehouseY, BOX_SIZE.width * state.warehouseScale, BOX_SIZE.height * state.warehouseScale, state.warehouseAngle)
 		for (let i = 0; i < state.shelves.length; i++) {
 			const shelf = state.shelves[i]
-			addRotatedBox(shelf.x, shelf.y, 19.0 * shelf.scale, 26.0 * shelf.scale, shelf.angle)
+			addRotatedBox(shelf.x, shelf.y, SHELF_SIZE.width * shelf.scale, SHELF_SIZE.height * shelf.scale, shelf.angle)
 		}
-		if (state.isNonOperatingInitialized) addRotatedBox(state.nonOperatingX, state.nonOperatingY, 45.0 * state.nonOperatingScaleX, 30.0 * state.nonOperatingScaleY, state.nonOperatingAngle)
+		if (state.isNonOperatingInitialized) addRotatedBox(state.nonOperatingX, state.nonOperatingY, BOX_SIZE.width * state.nonOperatingScaleX, BOX_SIZE.height * state.nonOperatingScaleY, state.nonOperatingAngle)
 		return result
 	}
 
