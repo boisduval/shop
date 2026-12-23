@@ -74,7 +74,7 @@
 				<view class="editor-field">
 					<input v-show="!editingInterval" class="editor-input" type="text" :placeholder="'请输入'+dialogTitle"
 						:value="nameInput" :focus="!editingInterval" :cursor-spacing="100"
-						:confirm-type="dialogMode == 'inspected' ? 'next' : 'done'"
+						:confirm-type="needsInterval ? 'next' : 'done'"
 						@input="nameInput = $event.detail.value" @confirm="confirmNameInput($event.detail.value)" />
 					<input v-show="editingInterval" class="editor-input editor-interval" type="digit" placeholder="请输入间距"
 						:value="distanceInput" :focus="intervalFocused" :cursor-spacing="100" confirm-type="done"
@@ -83,7 +83,7 @@
 				</view>
 				<view class="row actions">
 					<view class="btn" @tap.stop="cancelDialog"><text class="action">取消</text></view>
-					<view class="btn add" @tap="confirmDialog"><text class="action blue">{{ dialogMode == 'inspected' ? '下一步' : '确定' }}</text></view>
+					<view class="btn add" @tap="confirmDialog"><text class="action blue">{{ needsInterval ? '下一步' : '确定' }}</text></view>
 				</view>
 			</view>
 		</view>
@@ -126,7 +126,7 @@ const selected = ref(-1)
 const hint = computed(() => {
 	if (panel.value == 0) return '双击道路输入路名'
 	if (selected.value < 0) return '拖动调整位置，点选后删除'
-	if (selected.value == 0) return '双击编辑名称和间距'
+	if (selected.value == 0) return '双击编辑名称'
 	const marker = markers.value[selected.value]
 	if (marker.kind == '附近店铺') return '双击编辑 · '+marker.name
 	return '已选 · '+(marker.name || marker.kind)
@@ -269,17 +269,31 @@ function choose(k: string) {
 	selected.value = -1
 	draw()
 }
-function insert(name: string) {
-	const marker = place(markers.value,{ kind:kind.value,x:0,y:0,name,distance:'' },road.value)
-	if (!marker) return tip('空间不足，请调整图标位置')
-	markers.value.push(marker)
+function insert(name: string, interval: string | null = null): boolean {
+	const next = markers.value.slice()
+	if (interval != null) {
+		if (next.some(marker => marker.kind == '附近店铺')) {
+			tip('最多添加一个附近店铺')
+			return false
+		}
+		next[0] = { ...next[0], distance:interval }
+	}
+	const marker = place(next,{ kind:kind.value,x:0,y:0,name,distance:'' },road.value)
+	if (!marker) {
+		tip('空间不足，请调整图标位置')
+		return false
+	}
+	next.push(marker)
+	markers.value = next
 	hiddenKinds.value = hiddenKinds.value.filter(k => k != marker.kind)
 	labels = layout(markers.value,road.value)!
 	selected.value = markers.value.length-1
 	draw()
+	return true
 }
 const dialogMode = ref('')
 const editingInterval = computed(() => dialogMode.value == 'interval')
+const needsInterval = computed(() => dialogMode.value == 'name')
 const intervalFocused = ref(false)
 let intervalFocusTimer = 0
 let editingSegment = -1
@@ -314,14 +328,14 @@ function cancelDialog() {
 function openShop(index: number) {
 	editingShop = index
 	nameInput.value = index < 0 ? '' : markers.value[index].name
-	distanceInput.value = index == 0 ? markers.value[0].distance : ''
+	distanceInput.value = index == 0 ? '' : markers.value[0].distance
 	dialogMode.value = index == 0 ? 'inspected' : 'name'
 }
 function confirmDialog() {
 	if (!dialogMode.value) return
 	const name = nameInput.value.trim()
 	if (!name) return tip('请输入'+dialogTitle.value)
-	if (dialogMode.value == 'inspected') {
+	if (needsInterval.value) {
 		nameInput.value = name
 		dialogMode.value = 'interval'
 		// The native input must be visible and the text keyboard must release focus first.
@@ -333,16 +347,16 @@ function confirmDialog() {
 	if (dialogMode.value == 'interval') {
 		const value = formatDistance(distanceInput.value)
 		if (value == null) return tip('间距须 ≥ 0，最多两位小数')
-		markers.value[0].name = name
-		markers.value[0].distance = value
-	} else if (dialogMode.value == 'road') {
-		templateRoad.value[editingSegment].name = name
-	} else {
 		if (editingShop < 0) {
-			cancelDialog()
-			return insert(name)
+			if (insert(name,value)) cancelDialog()
+			return
 		}
 		markers.value[editingShop].name = name
+		markers.value[0].distance = value
+	} else if (dialogMode.value == 'inspected') {
+		markers.value[0].name = name
+	} else if (dialogMode.value == 'road') {
+		templateRoad.value[editingSegment].name = name
 	}
 	cancelDialog()
 	// Keep the existing label bounds when a longer name cannot be placed.
@@ -350,7 +364,11 @@ function confirmDialog() {
 	draw()
 }
 function add() {
-	if (kind.value != '附近店铺') return insert('')
+	if (kind.value != '附近店铺') {
+		insert('')
+		return
+	}
+	if (markers.value.some(marker => marker.kind == '附近店铺')) return tip('最多添加一个附近店铺')
 	openShop(-1)
 }
 function remove() {
