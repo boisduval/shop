@@ -26,7 +26,8 @@
 
 	import { createDrawingState } from '../application/drawingState'
 	import { createObjectService } from '../application/objectService'
-	import { Door, Shelf } from '../domain/objects'
+	import { exportImageAfterRedraw } from '../application/exportService'
+	import { toThreeData } from '../infrastructure/three/threeAdapter'
 
 	const props = defineProps({
 		canvasId: {
@@ -277,87 +278,10 @@
 	}
 
 	const exportImage = (callback : (path : string) => void) => {
-		if (state.activeObjectType !== 'none') {
-			state.activeObjectType = 'none'
-			state.activeDoorIndex = -1
-			draw()
-		}
-		const ctx = canvasCtx
-		if (ctx == null) {
-			callback('')
-			return
-		}
-		setTimeout(() => {
-			uni.createSelectorQuery()
-				.in(instance)
-				.select('#' + props.canvasId)
-				.fields({ node: true, size: true } as Record<string, any>)
-				.exec((res : any[]) => {
-					if (res.length > 0 && res[0] != null) {
-						const canvasNode = res[0]['node']
-						const width = res[0]['width'] as number
-						const height = res[0]['height'] as number
-						if (canvasNode != null) {
-							uni.canvasToTempFilePath({
-								canvas: canvasNode,
-								destWidth: width * dpr * 2,
-								destHeight: height * dpr * 2,
-								fileType: 'png',
-								success: (res2) => {
-									callback(res2.tempFilePath)
-								},
-								fail: (err) => {
-									console.error('canvasToTempFilePath fail:', err)
-									callback('')
-								}
-							}, instance)
-							return
-						}
-					}
-					console.error('Failed to select canvas node')
-					callback('')
-				})
-
-		}, 100)
+		exportImageAfterRedraw(state, draw, canvasCtx != null, instance, props.canvasId, dpr, callback)
 	}
 
-	const get3dData = () : Record<string, any> => {
-		const res = {} as Record<string, any>
-		res['doors'] = state.doors.map((d : Door) => {
-			const doorMap = {} as Record<string, any>
-			doorMap['x'] = d.x
-			doorMap['y'] = d.y
-			doorMap['angle'] = d.angle
-			doorMap['width'] = d.width
-			return doorMap
-		})
-		if (state.doors.length > 0) {
-			res['doorX'] = state.doors[0].x
-			res['doorY'] = state.doors[0].y
-			res['doorAngle'] = state.doors[0].angle
-			res['doorWidth'] = state.doors[0].width
-		}
-		res['cabinetX'] = state.cabinetX
-		res['cabinetY'] = state.cabinetY
-		res['cabinetAngle'] = state.cabinetAngle
-		res['cabinetScale'] = state.cabinetScale
-		res['cabinetStyle'] = props.cabinetStyle
-		res['warehouse'] = state.isWarehouseInitialized ? { x: state.warehouseX, y: state.warehouseY, angle: state.warehouseAngle, scale: state.warehouseScale } : null
-		res['shelves'] = state.shelves.map((s : Shelf) => {
-			const shelfMap = {} as Record<string, any>
-			shelfMap['x'] = s.x
-			shelfMap['y'] = s.y
-			shelfMap['angle'] = s.angle
-			shelfMap['scale'] = s.scale
-			return shelfMap
-		})
-		res['shelf'] = state.shelves.length > 0 ? { x: state.shelves[0].x, y: state.shelves[0].y, angle: state.shelves[0].angle, scale: state.shelves[0].scale } : null
-		res['nonOperatingArea'] = state.isNonOperatingInitialized ? { x: state.nonOperatingX, y: state.nonOperatingY, angle: state.nonOperatingAngle, scaleX: state.nonOperatingScaleX, scaleY: state.nonOperatingScaleY } : null
-		res['vertices'] = props.vertices
-		res['width'] = state.canvasWidth
-		res['height'] = state.canvasHeight
-		return res
-	}
+	const get3dData = () => toThreeData(state, props.vertices, props.cabinetStyle)
 
 	// 暴露一个绘制和图片导出方法给父组件
 	defineExpose({

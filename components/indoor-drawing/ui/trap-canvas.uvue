@@ -3,6 +3,7 @@
 </template>
 
 <script setup lang="uts">
+	import { createCanvasCommands } from '../infrastructure/canvas/canvasCommands'
 	import { ref, computed, watch, PropType } from 'vue'
 	import { Record } from '../../../utils/types'
 	import { Point, calculatePolygonArea } from '../domain/geometry'
@@ -74,27 +75,14 @@
 		}
 	}, { deep: true })
 
+	const commands = createCanvasCommands(() => baseCanvasRef.value)
 	defineExpose({
-		exportImage: (callback: (path: string) => void) => {
-			if (baseCanvasRef.value != null) {
-				baseCanvasRef.value!.$callMethod('exportImage', callback)
-			} else {
-				callback('')
-			}
-		},
-		get3dData: () : Record<string, any> | null => {
-			if (baseCanvasRef.value != null) {
-				return baseCanvasRef.value!.$callMethod('get3dData') as Record<string, any>
-			}
-			return null
-		},
-		addDoor: () => {
-			if (baseCanvasRef.value != null) {
-				baseCanvasRef.value!.$callMethod('addDoor')
-			}
-		},		addWarehouse: () => baseCanvasRef.value?.$callMethod('addWarehouse'),
-		addShelf: () => baseCanvasRef.value?.$callMethod('addShelf'),
-		addNonOperating: () => baseCanvasRef.value?.$callMethod('addNonOperating'),
-		deleteSelected: () => baseCanvasRef.value?.$callMethod('deleteSelected')
+		exportImage: commands.exportImage,
+		get3dData: commands.get3dData,
+		addDoor: commands.addDoor,
+		addWarehouse: commands.addWarehouse,
+		addShelf: commands.addShelf,
+		addNonOperating: commands.addNonOperating,
+		deleteSelected: commands.deleteSelected
 	})
 </script>
