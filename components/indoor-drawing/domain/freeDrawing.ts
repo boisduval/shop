@@ -218,3 +218,28 @@ export function snapFreePoint(
 		guide: guide
 	}
 }
+
+// 修改普通边时平移后续顶点，修改闭合边时保持起点不动。
+export function resizeEdge(points: Point[], index: number, length: number): Point[] {
+	if (points.length < 3 || index < 0 || index >= points.length) return points
+	const next = (index + 1) % points.length
+	const a = points[index]
+	const b = points[next]
+	const dx = b.x - a.x
+	const dy = b.y - a.y
+	const oldLength = Math.sqrt(dx * dx + dy * dy)
+	if (oldLength <= 0.1) return points
+
+	const result = points.slice()
+	const ratio = length / oldLength
+	if (next === 0) {
+		result[index] = { x: b.x - dx * ratio, y: b.y - dy * ratio } as Point
+		return result
+	}
+	const shiftX = a.x + dx * ratio - b.x
+	const shiftY = a.y + dy * ratio - b.y
+	for (let i = next; i < points.length; i++) {
+		result[i] = { x: points[i].x + shiftX, y: points[i].y + shiftY } as Point
+	}
+	return result
+}

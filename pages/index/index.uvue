@@ -35,7 +35,7 @@
 </template>
 
 <script setup lang="uts">
-	import { ref, computed, getCurrentInstance } from 'vue'
+	import { ref, computed, getCurrentInstance, onUnmounted } from 'vue'
 	import { Record } from '../../utils/types'
 	import IndoorDrawing from '../../components/indoor-drawing/indoor-drawing.uvue'
 	import { DrawingResult } from '../../components/indoor-drawing/types'
@@ -80,13 +80,25 @@
 		currentArea.value = area
 	}
 
+	let exporting = false
+	let exportId = 0
+	const cancelExport = () => {
+		if (!exporting) return
+		exportId++
+		exporting = false
+		uni.hideLoading()
+	}
+	onUnmounted(cancelExport)
+
 	const goHome = () => {
+		cancelExport()
 		uni.reLaunch({
 			url: '/pages/home/index'
 		})
 	}
 
 	const prevStep = () => {
+		cancelExport()
 		if (activeStep.value > 0) {
 			activeStep.value--
 		}
@@ -95,11 +107,15 @@
 	// 沿用原流程：无可用画布或返回空路径时仍进入表单，保留已有图片。
 	const finishDrawing = (path : string) => {
 		uni.hideLoading()
+		exporting = false
 		if (path !== '') exportedDrawingImage.value = path
 		activeStep.value++
 	}
 
 	const exportDrawing = () => {
+		if (exporting) return
+		exporting = true
+		const id = ++exportId
 		uni.showLoading({ title: '生成平面图中...' })
 		const drawing = drawingRef.value
 		if (drawing == null) {
@@ -107,6 +123,7 @@
 			return
 		}
 		drawing.$callMethod('exportDrawing', (result : DrawingResult) => {
+			if (!exporting || id !== exportId || activeStep.value !== 1) return
 			currentArea.value = result.calculatedArea
 			finishDrawing(result.image)
 		})

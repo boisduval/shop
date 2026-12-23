@@ -2,7 +2,7 @@ import { computed, ref, watch } from 'vue'
 import { Record } from '../../../utils/types'
 import { calculatePolygonArea } from '../domain/geometry'
 import { getCanvasScale, getRoomVertices } from '../domain/roomLayout'
-import type { RoomFrame } from '../infrastructure/canvas/roomRenderer'
+import type { RoomFrame } from '../domain/frames'
 
 // 规则户型共用画布尺寸、顶点与面积。户型切换时读取最新参数。
 export function useRoom(

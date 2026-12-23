@@ -88,11 +88,27 @@
 
 	const baseCanvasRef = ref<ComponentPublicInstance | null>(null)
 
+	const commands = createCanvasCommands(() => baseCanvasRef.value)
+
+	const requestLength = (meters: number, apply: (value: number) => void) => {
+		uni.showModal({
+			title: '修改边长',
+			placeholderText: '请输入新边长(m)',
+			editable: true,
+			content: meters.toFixed(2),
+			success: (res) => {
+				if (!res.confirm || res.content == null) return
+				const value = parseFloat(res.content!)
+				if (value > 0) apply(value)
+			}
+		})
+	}
+
 	const {
 		points, isClosed, isSnapEnabled, isExporting, statusTipText,
 		currentViewport, onViewportChange, toggleSnap, closeShape, undo, clear,
 		onTouchStart, onTouchMove, onTouchEnd, redraw, freeFrame, canvasWidth, canvasHeight
-	} = useFreeDrawing(() => baseCanvasRef.value, (area: number) => emit('update:area', area))
+	} = useFreeDrawing(commands, (area: number) => emit('update:area', area), requestLength)
 
 	const drawFree = (ctx: CanvasRenderingContext2D, width: number, height: number) => {
 		canvasWidth.value = width
@@ -108,22 +124,28 @@
 		redraw()
 	})
 
-	const commands = createCanvasCommands(() => baseCanvasRef.value)
 	defineExpose({
 		exportImage: (callback: (path: string) => void) => {
-			if (baseCanvasRef.value != null) {
-				isExporting.value = true
-				redraw()
-				setTimeout(() => {
-					baseCanvasRef.value!.$callMethod('exportImage', (path: string) => {
-						isExporting.value = false
-						redraw()
-						callback(path)
-					})
-				}, 50)
-			} else {
+			const canvas = baseCanvasRef.value
+			if (canvas == null) {
 				callback('')
+				return
 			}
+			isExporting.value = true
+			redraw()
+			const finish = (path: string) => {
+				isExporting.value = false
+				redraw()
+				callback(path)
+			}
+			// 等顶点隐藏后再导出。切换户型时原实例可能已卸载。
+			setTimeout(() => {
+				if (canvas !== baseCanvasRef.value || props.activeStep !== 1) {
+					finish('')
+					return
+				}
+				commands.exportImage(finish)
+			}, 50)
 		},
 		get3dData: commands.get3dData,
 		addDoor: commands.addDoor,

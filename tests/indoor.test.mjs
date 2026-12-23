@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { calculatePolygonArea, generateWallSegments, snapDoorToWall } from '../components/indoor-drawing/domain/geometry.ts'
-import { fitViewportToPoints } from '../components/indoor-drawing/domain/freeDrawing.ts'
+import { createViewportGesture } from '../components/indoor-drawing/application/viewportGesture.ts'
+import { fitViewportToPoints, resizeEdge } from '../components/indoor-drawing/domain/freeDrawing.ts'
 import { createCanvasCommands } from '../components/indoor-drawing/infrastructure/canvas/canvasCommands.ts'
 import { toThreeData } from '../components/indoor-drawing/infrastructure/three/threeAdapter.ts'
 import test from 'node:test'
@@ -104,4 +105,28 @@ test('货架手柄保留非对称边界，非经营区支持独立缩放', () =>
 	assert.deepEqual(controlBounds('nonOperating', 2, 3, 2), {
 		left: -90, right: 90, top: -90, bottom: 90
 	})
+})
+
+test('自由绘图修改普通边平移后续点，修改闭合边只移动末点', () => {
+	const vertices = [{ x: 0, y: 0 }, { x: 3, y: 4 }, { x: 0, y: 4 }]
+	assert.deepEqual(resizeEdge(vertices, 0, 10), [{ x: 0, y: 0 }, { x: 6, y: 8 }, { x: 3, y: 8 }])
+	assert.deepEqual(resizeEdge(vertices, 2, 8), [vertices[0], vertices[1], { x: 0, y: 8 }])
+	assert.deepEqual(vertices[2], { x: 0, y: 4 })
+	const overlapping = [vertices[0], vertices[0], vertices[1]]
+	assert.deepEqual(resizeEdge(overlapping, 0, 4), overlapping)
+})
+
+test('双指缩放保持中心，松开一指后从当前位置平移', () => {
+	let viewport = { zoom: 1, panX: 0, panY: 0 }
+	const gesture = createViewportGesture(() => viewport, next => { viewport = next })
+	const touch = (...xs) => ({ touches: xs.map(x => ({ x, y: 50 })) })
+	gesture.startPinch(touch(25, 75))
+	gesture.move(touch(0, 100))
+	assert.deepEqual(viewport, { zoom: 2, panX: -50, panY: -50 })
+	assert.equal(gesture.end(touch(100)), true)
+	gesture.move(touch(100))
+	gesture.move(touch(115))
+	assert.deepEqual(viewport, { zoom: 2, panX: -35, panY: -50 })
+	assert.equal(gesture.end(touch()), true)
+	assert.equal(gesture.move(touch(120)), false)
 })

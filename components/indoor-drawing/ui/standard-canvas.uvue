@@ -51,13 +51,11 @@
 		else renderTrap(ctx, width, height, frame)
 	}
 
+	const commands = createCanvasCommands(() => baseCanvasRef.value)
 	watch([() => props.params, () => props.cabinetStyle], () => {
-		if (baseCanvasRef.value != null) {
-			baseCanvasRef.value!.$callMethod('redraw')
-		}
+		commands.redraw()
 	}, { deep: true })
 
-	const commands = createCanvasCommands(() => baseCanvasRef.value)
 	defineExpose({
 		exportImage: commands.exportImage,
 		get3dData: commands.get3dData,

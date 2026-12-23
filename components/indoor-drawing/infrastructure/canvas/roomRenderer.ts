@@ -1,14 +1,5 @@
-import { Record } from '../../../../utils/types'
-import { Point } from '../../domain/geometry'
+import type { RoomFrame } from '../../domain/frames'
 import { drawRoomOutline, drawAreaText, COLOR_TEXT } from './canvas'
-
-export interface RoomFrame {
-	vertices: Point[]
-	scale: number
-	area: number
-	params: Record<string, any>
-	shape: string
-}
 
 export function renderRect(ctx: CanvasRenderingContext2D, width: number, height: number, room: RoomFrame) {
 	const vertices = room.vertices

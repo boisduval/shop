@@ -18,7 +18,7 @@
 </template>
 
 <script setup lang="uts">
-	import { watch, PropType, getCurrentInstance, onMounted } from 'vue'
+	import { watch, PropType, getCurrentInstance, onMounted, onUnmounted } from 'vue'
 	import { getFocusPoints } from '../domain/focus'
 	import { Point } from '../domain/geometry'
 	import { renderScene } from '../infrastructure/canvas/renderer'
@@ -102,11 +102,15 @@
 		setFreeTouchConsumed, viewZoom, viewPanX, viewPanY
 	} = createInteractionService(state, props, () => draw(), emit)
 
-	const initContext = () => {
+	// 每次进出绘图步骤都会使上一轮测量、绘制和回焦失效。
+	let revision = 0
+	const initContext = (version: number) => {
+		if (version !== revision) return
 		uni.createCanvasContextAsync({
 			id: props.canvasId,
 			component: instance!,
 			success: (context : CanvasContext) => {
+				if (version !== revision) return
 				canvasCtx = context.getContext('2d')!
 				const canvas = canvasCtx!.canvas
 				canvas.width = canvas.offsetWidth * dpr
@@ -116,11 +120,14 @@
 				canvasCtx!.scale(dpr, dpr)
 				// 画布节点已就绪，初始化只等待当前任务结束，不依赖其他组件的更新队列。
 				setTimeout(() => {
+					if (version !== revision) return
 					initialize()
 					draw()
 					if (!props.freeViewport) {
 						// draw() 已按真实尺寸更新顶点，等顶点传回后再回焦，保证与按钮回焦用同一组数据
-						setTimeout(() => focusContent(), 0)
+						setTimeout(() => {
+							if (version === revision) focusContent()
+						}, 0)
 					}
 				}, 0)
 			}
@@ -129,9 +136,15 @@
 
 	// 等步骤切换后的布局稳定，再按原有延时测量画布。
 	const scheduleInit = () => {
-		if (props.activeStep === 1) setTimeout(initContext, 150)
+		revision++
+		const version = revision
+		if (props.activeStep === 1) setTimeout(() => initContext(version), 150)
 	}
 	onMounted(scheduleInit)
+	onUnmounted(() => {
+		revision++
+		canvasCtx = null
+	})
 	watch(() => props.activeStep, scheduleInit)
 
 	watch(() => props.cabinetStyle, () => {
@@ -173,7 +186,9 @@
 	}
 
 	const exportImage = (callback : (path : string) => void) => {
-		exportImageAfterRedraw(state, draw, canvasCtx != null, instance, props.canvasId, dpr, callback)
+		const version = revision
+		const ready = () => version === revision && canvasCtx != null
+		exportImageAfterRedraw(state, draw, ready, instance, props.canvasId, dpr, callback)
 	}
 
 	const get3dData = () => toThreeData(state, props.vertices, props.cabinetStyle)

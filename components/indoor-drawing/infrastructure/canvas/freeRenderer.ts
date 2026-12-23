@@ -1,20 +1,5 @@
-import { Point } from '../../domain/geometry'
-import { Viewport, SnappedGuide } from '../../domain/freeDrawing'
+import type { FreeFrame } from '../../domain/frames'
 import { drawAreaText, drawSegmentLabel } from './canvas'
-
-export interface FreeFrame {
-	points: Point[]
-	isClosed: boolean
-	isDrawingNew: boolean
-	tempEndPoint: Point | null
-	isSnapEnabled: boolean
-	snappedGuide: SnappedGuide | null
-	isExporting: boolean
-	draggedVertexIndex: number
-	scale: number
-	viewport: Viewport
-	area: number
-}
 
 export function renderFree(ctx: CanvasRenderingContext2D, width: number, height: number, frame: FreeFrame) {
 	if (frame.points.length === 0) return
