@@ -1,73 +1,5 @@
-import { Record } from './types'
-
-// 本地轻量坐标类型，避免与 canvasUtils 形成循环依赖
-interface Point {
-	x: number
-	y: number
-}
-
-/**
- * 绘制 Fabric.js 风格的操作控制手柄图标
- */
-export function renderControlIcon(
-	ctx: CanvasRenderingContext2D,
-	left: number,
-	top: number,
-	type: string,
-	color: string
-) {
-	ctx.save()
-	ctx.translate(left, top)
-
-	// Draw circle background
-	ctx.beginPath()
-	ctx.arc(0, 0, 8, 0, Math.PI * 2)
-	ctx.fillStyle = color
-	ctx.fill()
-
-	ctx.strokeStyle = '#ffffff'
-	ctx.lineWidth = 1.2
-	ctx.lineCap = 'round'
-	ctx.lineJoin = 'round'
-
-	if (type === 'drag') {
-		// Horizontal line & arrows
-		ctx.beginPath()
-		ctx.moveTo(-5, 0)
-		ctx.lineTo(5, 0)
-		ctx.moveTo(-3, -2)
-		ctx.lineTo(-5, 0)
-		ctx.lineTo(-3, 2)
-		ctx.moveTo(3, -2)
-		ctx.lineTo(5, 0)
-		ctx.lineTo(3, 2)
-
-		// Vertical line & arrows
-		ctx.moveTo(0, -5)
-		ctx.lineTo(0, 5)
-		ctx.moveTo(-2, -3)
-		ctx.lineTo(0, -5)
-		ctx.lineTo(2, -3)
-		ctx.moveTo(-2, 3)
-		ctx.lineTo(0, 5)
-		ctx.lineTo(2, 3)
-		ctx.stroke()
-	} else if (type === 'rotate') {
-		// Draw circular arrow icon
-		ctx.beginPath()
-		ctx.arc(0, 0.5, 4, -Math.PI / 4, Math.PI * 5 / 4)
-		ctx.stroke()
-
-		// Arrow head at the end
-		ctx.beginPath()
-		ctx.moveTo(0.5, -3.5)
-		ctx.lineTo(4.5, -3.5)
-		ctx.lineTo(4.5, 0.5)
-		ctx.stroke()
-	}
-
-	ctx.restore()
-}
+import type { Record } from '../../../utils/types'
+import type { Point } from './geometry'
 
 /**
  * 计算大门旋转手柄在画布上的物理坐标
@@ -101,7 +33,7 @@ export function calculateDoorScaleAndPos(
 	const offsetFactor = (draggedDoorEnd == 0) ? -0.5 : 0.5
 	const x = anchorX + offsetFactor * width * Math.cos(doorAngle)
 	const y = anchorY + offsetFactor * width * Math.sin(doorAngle)
-	
+
 	const res = {} as Record<string, number>
 	res['x'] = x
 	res['y'] = y
@@ -122,14 +54,14 @@ export function calculateCabinetScaleAndPos(
 	type: string
 ): Record<string, number> {
 	const dist = Math.sqrt((tx - anchorX) * (tx - anchorX) + (ty - anchorY) * (ty - anchorY))
-	
+
 	let halfW = 22.5
 	let halfH = 15.0
 	if (type === 'l_shape' || type === 'l_shape_mirror') {
 		halfW = 25.0
 		halfH = 15.0
 	}
-	
+
 	const initialDiag = Math.sqrt(halfW * halfW + halfH * halfH) * 2.0
 	const cs = Math.max(0.4, dist / initialDiag)
 
@@ -141,7 +73,7 @@ export function calculateCabinetScaleAndPos(
 
 	const x = anchorX - cs * (alx_unscaled * Math.cos(cabinetAngle) - aly_unscaled * Math.sin(cabinetAngle))
 	const y = anchorY - cs * (alx_unscaled * Math.sin(cabinetAngle) + aly_unscaled * Math.cos(cabinetAngle))
-	
+
 	const res = {} as Record<string, number>
 	res['x'] = x
 	res['y'] = y

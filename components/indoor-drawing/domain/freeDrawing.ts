@@ -1,4 +1,5 @@
-import { Point } from './canvasUtils'
+import type { Point } from './geometry'
+
 
 /**
  * 视口变换参数结构体
@@ -162,7 +163,7 @@ export function snapFreePoint(
 	let snappedTx = tx
 	let snappedTy = ty
 	let guide = null as SnappedGuide | null
-	
+
 	let snappedX = false
 	let snappedY = false
 	let refPtX = 0.0
@@ -173,7 +174,7 @@ export function snapFreePoint(
 	for (let i = 0; i < points.length; i++) {
 		if (i === excludeIndex) continue
 		const refPtVirtual = points[i]
-		
+
 		// 转换到屏幕坐标系进行距离判定
 		const refPtScreenX = refPtVirtual.x * vp.zoom + vp.panX
 		const refPtScreenY = refPtVirtual.y * vp.zoom + vp.panY
@@ -216,35 +217,4 @@ export function snapFreePoint(
 		snappedPt: { x: vx, y: vy } as Point,
 		guide: guide
 	}
-}
-
-/**
- * 绘制带半透明白色背景垫底的长度标注文本，防止与墙线、背景混淆
- * @param ctx 2D绘图上下文
- * @param text 标注文本 (如 3.2m)
- * @param x 绘制中点X坐标
- * @param y 绘制中点Y坐标
- */
-export function drawSegmentLabel(
-	ctx: CanvasRenderingContext2D,
-	text: string,
-	x: number,
-	y: number
-) {
-	ctx.font = 'bold 10px sans-serif'
-	const textWidth = ctx.measureText(text).width
-	const paddingX = 4
-	const paddingY = 2
-	const labelW = textWidth + paddingX * 2
-	const labelH = 14
-
-	// 绘制遮挡保护背景矩形
-	ctx.fillStyle = 'rgba(255, 255, 255, 0.8)'
-	ctx.fillRect(x - labelW / 2, y - labelH / 2, labelW, labelH)
-
-	// 绘制文字
-	ctx.fillStyle = '#64748b'
-	ctx.textAlign = 'center'
-	ctx.textBaseline = 'middle'
-	ctx.fillText(text, x, y)
 }

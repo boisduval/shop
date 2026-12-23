@@ -5,7 +5,9 @@
 <script setup lang="uts">
 	import { ref, computed, watch, PropType } from 'vue'
 	import { Record } from '../../../utils/types'
-	import { Point, calculatePolygonArea, getCanvasScale, getRoomVertices, drawAreaText, drawRoomOutline, COLOR_TEXT } from '../../../utils/canvasUtils'
+	import { Point, calculatePolygonArea } from '../domain/geometry'
+	import { getCanvasScale, getRoomVertices } from '../domain/roomLayout'
+	import { drawAreaText, drawRoomOutline, COLOR_TEXT } from '../infrastructure/canvas/canvas'
 	import BaseShapeCanvas from './base-shape-canvas.uvue'
 
 	const props = defineProps({
