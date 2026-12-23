@@ -3,10 +3,11 @@
 		<!-- 画布在滚动区外，切换步骤和预览时保持挂载。 -->
 		<view v-show="activeStep === 1 && selectedShape !== 'free' && !show3dPreview"
 			class="preview-container preview-container-edit grid-bg">
-			<rect-canvas ref="rectCanvasRef" v-if="selectedShape === 'rect'" :cabinet-style="selectedCabinetStyle"
-				:params="drawingParams" :active-step="activeStep" @update:area="onAreaUpdate" @selection-change="onSelectionChange"></rect-canvas>
-			<trap-canvas ref="trapCanvasRef" v-if="isTrapezoid(selectedShape)" :shape-type="selectedShape" :cabinet-style="selectedCabinetStyle"
-				:params="drawingParams" :active-step="activeStep" @update:area="onAreaUpdate" @selection-change="onSelectionChange"></trap-canvas>
+			<!-- 分开挂载以保留矩形和梯形之间的重置行为。三种梯形共用实例。 -->
+			<standard-canvas canvas-id="rectCanvas" shape-type="rect" ref="rectCanvasRef" v-if="selectedShape === 'rect'" :cabinet-style="selectedCabinetStyle"
+				:params="drawingParams" :active-step="activeStep" @update:area="onAreaUpdate" @selection-change="onSelectionChange"></standard-canvas>
+			<standard-canvas canvas-id="trapCanvas" ref="trapCanvasRef" v-if="isTrapezoid(selectedShape)" :shape-type="selectedShape" :cabinet-style="selectedCabinetStyle"
+				:params="drawingParams" :active-step="activeStep" @update:area="onAreaUpdate" @selection-change="onSelectionChange"></standard-canvas>
 		</view>
 		<view v-show="activeStep === 1 && selectedShape === 'free' && !show3dPreview"
 			class="preview-container preview-container-free-wrapper">
@@ -59,8 +60,7 @@
 	import { ref, computed } from 'vue'
 	import { useDrawing } from './application/useDrawing'
 	import { isTrapezoid } from './domain/shapes'
-	import RectCanvas from './ui/rect-canvas.uvue'
-	import TrapCanvas from './ui/trap-canvas.uvue'
+	import StandardCanvas from './ui/standard-canvas.uvue'
 	import FreeCanvas from './ui/free-canvas.uvue'
 	import ThreeDPreview from './ui/three-d-preview.uvue'
 	import RoomShapeSelector from './ui/room-shape-selector.uvue'

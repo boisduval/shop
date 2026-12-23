@@ -19,7 +19,7 @@
 
 <script setup lang="uts">
 	import { watch, PropType, getCurrentInstance, onMounted } from 'vue'
-	import { BOX_SIZE, SHELF_SIZE } from '../domain/objects'
+	import { getFocusPoints } from '../domain/focus'
 	import { Point } from '../domain/geometry'
 	import { renderScene } from '../infrastructure/canvas/renderer'
 	import { Viewport, fitViewportToPoints } from '../domain/freeDrawing'
@@ -84,7 +84,7 @@
 	})
 
 	const emit = defineEmits(['canvas-touchstart', 'canvas-touchmove', 'canvas-touchend', 'selection-change', 'viewport-change'])
-	const emitSelectionChange = () => emit('selection-change', state.activeObjectType !== 'none')
+	const emitSelectionChange = () => emit('selection-change', state.selection.kind !== 'none')
 
 	const dpr = uni.getWindowInfo().pixelRatio
 
@@ -93,14 +93,14 @@
 	const state = createDrawingState()
 	const objects = createObjectService(state, props, () => draw())
 	const {
-		setRectInitialized, initCabinet, initRectObject, initFirstDoor,
+		initialize, onClosureChange, onVerticesChange,
 		handleAddWarehouse, handleAddShelf, handleAddNonOperating,
 		handleDeleteSelected, handleAddDoor
 	} = objects
 	const {
 		onTouchStart, onTouchMove, onTouchEnd, hitTestObject,
 		setFreeTouchConsumed, viewZoom, viewPanX, viewPanY
-	} = createInteractionService(state, props, objects, () => draw(), emit)
+	} = createInteractionService(state, props, () => draw(), emit)
 
 	const initContext = () => {
 		uni.createCanvasContextAsync({
@@ -116,15 +116,7 @@
 				canvasCtx!.scale(dpr, dpr)
 				// 画布节点已就绪，初始化只等待当前任务结束，不依赖其他组件的更新队列。
 				setTimeout(() => {
-					if (props.vertices.length >= 3 && state.doors.length === 0 && !state.isDoorDeletedByUser) {
-						initFirstDoor()
-					}
-					if (!state.isCabinetInitialized) {
-						initCabinet()
-					}
-					if (!state.isWarehouseInitialized) {
-						initRectObject('warehouse')
-					}
+					initialize()
 					draw()
 					if (!props.freeViewport) {
 						// draw() 已按真实尺寸更新顶点，等顶点传回后再回焦，保证与按钮回焦用同一组数据
@@ -151,37 +143,12 @@
 		if (props.freeViewport) draw()
 	}, { flush: 'post' })
 
-	watch(() => state.activeObjectType, () => {
+	watch(() => state.selection.kind, () => {
 		emitSelectionChange()
 	})
 
-	watch(() => props.isClosed, (newVal) => {
-		if (!newVal) {
-			state.doors = []
-			state.isCabinetInitialized = false
-			setRectInitialized('warehouse', false)
-			setRectInitialized('nonOperating', false)
-			state.activeObjectType = 'none'
-			state.activeDoorIndex = -1
-		} else {
-			if (props.vertices.length >= 3) {
-				state.isDoorDeletedByUser = false
-				initCabinet()
-				initRectObject('warehouse')
-				initFirstDoor()
-			}
-		}
-		draw()
-	})
-
-	watch(() => props.vertices, (newVertices) => {
-		if (newVertices.length >= 3) {
-			if ((state.doors.length === 0 && !state.isDoorDeletedByUser) || !state.isDoorManuallyPlaced) {
-				initFirstDoor()
-			}
-			draw()
-		}
-	}, { deep: true })
+	watch(() => props.isClosed, onClosureChange)
+	watch(() => props.vertices, onVerticesChange, { deep: true })
 
 	const draw = () => {
 		const ctx = canvasCtx
@@ -193,45 +160,15 @@
 		} as Viewport)
 	}
 
-	const getFocusPoints = () : Point[] => {
-		const result : Point[] = []
-		for (let i = 0; i < props.vertices.length; i++) result.push(props.vertices[i])
-		// 只按物体本体计算包围盒，不把移动/旋转手柄及其连线算进去
-		const addRotatedBox = (cx : number, cy : number, w : number, h : number, angle : number) => {
-			const hw = w / 2.0
-			const hh = h / 2.0
-			const c = Math.cos(angle)
-			const s = Math.sin(angle)
-			const corners : number[][] = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]
-			for (let i = 0; i < corners.length; i++) {
-				const px = corners[i][0]
-				const py = corners[i][1]
-				result.push({ x: cx + px * c - py * s, y: cy + px * s + py * c } as Point)
-			}
-		}
-		for (let i = 0; i < state.doors.length; i++) {
-			const door = state.doors[i]
-			addRotatedBox(door.x, door.y, door.width, door.thickness, door.angle)
-		}
-		if (state.isCabinetInitialized) addRotatedBox(state.cabinetX, state.cabinetY, BOX_SIZE.width * state.cabinetScale, BOX_SIZE.height * state.cabinetScale, state.cabinetAngle)
-		if (state.isWarehouseInitialized) addRotatedBox(state.warehouseX, state.warehouseY, BOX_SIZE.width * state.warehouseScale, BOX_SIZE.height * state.warehouseScale, state.warehouseAngle)
-		for (let i = 0; i < state.shelves.length; i++) {
-			const shelf = state.shelves[i]
-			addRotatedBox(shelf.x, shelf.y, SHELF_SIZE.width * shelf.scale, SHELF_SIZE.height * shelf.scale, shelf.angle)
-		}
-		if (state.isNonOperatingInitialized) addRotatedBox(state.nonOperatingX, state.nonOperatingY, BOX_SIZE.width * state.nonOperatingScaleX, BOX_SIZE.height * state.nonOperatingScaleY, state.nonOperatingAngle)
-		return result
-	}
-
 	const focusContent = () => {
 		if (props.freeViewport) {
-			emit('viewport-change', fitViewportToPoints(getFocusPoints(), state.canvasWidth, state.canvasHeight, 32.0))
+			emit('viewport-change', fitViewportToPoints(getFocusPoints(props.vertices, state.objects), state.canvasWidth, state.canvasHeight, 32.0))
 			return
 		}
-		const focused = fitViewportToPoints(getFocusPoints(), state.canvasWidth, state.canvasHeight, 40.0)
-		state.viewportZoom = focused.zoom
-		state.viewportPanX = focused.panX
-		state.viewportPanY = focused.panY
+		const focused = fitViewportToPoints(getFocusPoints(props.vertices, state.objects), state.canvasWidth, state.canvasHeight, 40.0)
+		state.viewport.zoom = focused.zoom
+		state.viewport.panX = focused.panX
+		state.viewport.panY = focused.panY
 		draw()
 	}
 

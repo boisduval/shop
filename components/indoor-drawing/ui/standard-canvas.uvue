@@ -1,5 +1,8 @@
 <template>
-	<base-shape-canvas ref="baseCanvasRef" canvas-id="rectCanvas" :active-step="activeStep" :draw-fn="drawRect" :vertices="roomVertices" :cabinet-style="cabinetStyle" @selection-change="onSelectionChange"></base-shape-canvas>
+	<base-shape-canvas ref="baseCanvasRef" :canvas-id="canvasId"
+		:active-step="activeStep" :draw-fn="drawRoom" :vertices="roomVertices"
+		:cabinet-style="cabinetStyle" @selection-change="onSelectionChange">
+	</base-shape-canvas>
 </template>
 
 <script setup lang="uts">
@@ -7,7 +10,7 @@
 	import { ref, watch, PropType } from 'vue'
 	import { Record } from '../../../utils/types'
 	import { useRoom } from '../application/useRoom'
-	import { renderRect } from '../infrastructure/canvas/roomRenderer'
+	import { renderRect, renderTrap } from '../infrastructure/canvas/roomRenderer'
 	import BaseShapeCanvas from './base-shape-canvas.uvue'
 
 	const props = defineProps({
@@ -22,6 +25,14 @@
 		activeStep: {
 			type: Number,
 			required: true
+		},
+		shapeType: {
+			type: String,
+			required: true
+		},
+		canvasId: {
+			type: String,
+			required: true
 		}
 	})
 
@@ -29,13 +40,15 @@
 	const emit = defineEmits(['update:area', 'selection-change'])
 	const onSelectionChange = (hasSelection: boolean) => emit('selection-change', hasSelection)
 	const { roomVertices, getFrame } = useRoom(
-		() => 'rect',
+		() => props.shapeType,
 		() => props.params,
 		(area: number) => emit('update:area', area)
 	)
 
-	const drawRect = (ctx: CanvasRenderingContext2D, width: number, height: number) => {
-		renderRect(ctx, width, height, getFrame(width, height))
+	const drawRoom = (ctx: CanvasRenderingContext2D, width: number, height: number) => {
+		const frame = getFrame(width, height)
+		if (frame.shape === 'rect') renderRect(ctx, width, height, frame)
+		else renderTrap(ctx, width, height, frame)
 	}
 
 	watch([() => props.params, () => props.cabinetStyle], () => {

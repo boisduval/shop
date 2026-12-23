@@ -10,9 +10,9 @@ export function exportImageAfterRedraw(
 	dpr: number,
 	done: (path: string) => void
 ) {
-	if (state.activeObjectType !== 'none') {
-		state.activeObjectType = 'none'
-		state.activeDoorIndex = -1
+	if (state.selection.kind !== 'none') {
+		state.selection.kind = 'none'
+		state.selection.index = -1
 		draw()
 	}
 	if (!ready) {

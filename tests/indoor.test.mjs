@@ -68,10 +68,12 @@ test('3D 适配保留像素坐标、多门、首扇门与首个货架', () => {
 	const vertices = [{ x: 0, y: 0 }, { x: 160, y: 0 }, { x: 0, y: 120 }]
 	const state = {
 		canvasWidth: 375, canvasHeight: 300,
-		cabinetX: 30, cabinetY: 30, cabinetScale: 1, cabinetAngle: 0,
-		doors: [{ x: 70, y: 0, angle: 0, width: 40, thickness: 6 }, { x: 120, y: 0, angle: 0, width: 30, thickness: 6 }],
-		shelves: [createNextShelf(300, 20, null)],
-		isWarehouseInitialized: false, isNonOperatingInitialized: false
+		objects: {
+			cabinet: { x: 30, y: 30, scale: 1, angle: 0 },
+			doors: [{ x: 70, y: 0, angle: 0, width: 40, thickness: 6 }, { x: 120, y: 0, angle: 0, width: 30, thickness: 6 }],
+			shelves: [createNextShelf(300, 20, null)],
+			warehouse: null, nonOperating: null
+		}
 	}
 	const data = toThreeData(state, vertices, 'default')
 	assert.deepEqual(data.vertices, vertices)

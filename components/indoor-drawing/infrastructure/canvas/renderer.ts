@@ -1,6 +1,6 @@
 import { drawDoor, drawCabinet, drawLegends, COLOR_CABINET, COLOR_WAREHOUSE, COLOR_NON_OPERATING_STROKE } from './canvas'
 import type { Viewport } from '../../domain/freeDrawing'
-import { Door, Shelf } from '../../domain/objects'
+import { boxHeightScale, BoxObject, DrawingObjects, HitResult, Selection } from '../../domain/objects'
 
 type DrawLayer = (ctx: CanvasRenderingContext2D, width: number, height: number) => void
 
@@ -13,29 +13,9 @@ export interface CanvasLayers {
 }
 
 interface Scene {
-	isCabinetInitialized: boolean
-	cabinetX: number
-	cabinetY: number
-	cabinetAngle: number
-	cabinetScale: number
-	activeObjectType: string
-	isWarehouseInitialized: boolean
-	warehouseX: number
-	warehouseY: number
-	warehouseAngle: number
-	warehouseScale: number
-	shelves: Shelf[]
-	activeShelfIndex: number
-	isNonOperatingInitialized: boolean
-	nonOperatingX: number
-	nonOperatingY: number
-	nonOperatingAngle: number
-	nonOperatingScaleX: number
-	nonOperatingScaleY: number
-	doors: Door[]
-	isDragging: boolean
-	activeDoorIndex: number
-	isRotating: boolean
+	objects: DrawingObjects
+	selection: Selection
+	interaction: HitResult | null
 }
 
 // 保持原有覆盖顺序，先绘房间和物件，再绘标注与图例。
@@ -49,86 +29,25 @@ export function renderScene(ctx: CanvasRenderingContext2D, props: CanvasLayers, 
 	props.drawFn(ctx, canvas.offsetWidth, canvas.offsetHeight)
 
 	if (props.isClosed) {
-		if (scene.isCabinetInitialized) {
-			drawCabinet(
-				ctx,
-				scene.cabinetX,
-				scene.cabinetY,
-				scene.cabinetAngle,
-				props.cabinetStyle,
-				COLOR_CABINET,
-				scene.cabinetScale,
-				scene.cabinetScale,
-				scene.activeObjectType === 'cabinet',
-				viewport.zoom
-			)
+		const { objects, selection, interaction } = scene
+		const drawBox = (kind: string, box: BoxObject, color: string, index: number = -1) => {
+			const selected = selection.kind === kind && selection.index === index
+			const style = kind === 'cabinet' ? props.cabinetStyle : 'default'
+			drawCabinet(ctx, box.x, box.y, box.angle, style, color,
+				box.scale, boxHeightScale(box), selected, viewport.zoom, kind)
 		}
-
-		if (scene.isWarehouseInitialized) {
-			drawCabinet(
-				ctx,
-				scene.warehouseX,
-				scene.warehouseY,
-				scene.warehouseAngle,
-				'default',
-				COLOR_WAREHOUSE,
-				scene.warehouseScale,
-				scene.warehouseScale,
-				scene.activeObjectType === 'warehouse',
-				viewport.zoom,
-				'warehouse'
-			)
+		if (objects.cabinetVisible) drawBox('cabinet', objects.cabinet, COLOR_CABINET)
+		if (objects.warehouse != null) drawBox('warehouse', objects.warehouse, COLOR_WAREHOUSE)
+		for (let i = 0; i < objects.shelves.length; i++) {
+			drawBox('shelf', objects.shelves[i], '#6BAF92', i)
 		}
-
-		for (let i = 0; i < scene.shelves.length; i++) {
-			const shelf = scene.shelves[i]
-			drawCabinet(
-				ctx,
-				shelf.x,
-				shelf.y,
-				shelf.angle,
-				'default',
-				'#6BAF92',
-				shelf.scale,
-				shelf.scale,
-				scene.activeObjectType === 'shelf' && scene.activeShelfIndex === i,
-				viewport.zoom,
-				'shelf'
-			)
+		if (objects.nonOperating != null) drawBox('nonOperating', objects.nonOperating, COLOR_NON_OPERATING_STROKE)
+		for (let i = 0; i < objects.doors.length; i++) {
+			const door = objects.doors[i]
+			const action = interaction?.kind === 'door' && interaction.index === i ? interaction.action : ''
+			drawDoor(ctx, door.x, door.y, door.angle, door.width, door.thickness,
+				action === 'drag', action === 'rotate', selection.kind === 'door' && selection.index === i, viewport.zoom)
 		}
-
-		if (scene.isNonOperatingInitialized) {
-			drawCabinet(
-				ctx,
-				scene.nonOperatingX,
-				scene.nonOperatingY,
-				scene.nonOperatingAngle,
-				'default',
-				COLOR_NON_OPERATING_STROKE,
-				scene.nonOperatingScaleX,
-				scene.nonOperatingScaleY,
-				scene.activeObjectType === 'nonOperating',
-				viewport.zoom,
-				'nonOperating'
-			)
-		}
-
-		for (let i = 0; i < scene.doors.length; i++) {
-			const door = scene.doors[i]
-			drawDoor(
-				ctx,
-				door.x,
-				door.y,
-				door.angle,
-				door.width,
-				door.thickness,
-				scene.isDragging && scene.activeDoorIndex === i,
-				scene.isRotating && scene.activeDoorIndex === i,
-				scene.activeObjectType === 'door' && scene.activeDoorIndex === i,
-				viewport.zoom
-			)
-		}
-
 	}
 
 	// 标注在物体之后绘制，层级高于物体

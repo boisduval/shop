@@ -21,11 +21,51 @@ export interface Door {
 	thickness: number
 }
 
-export interface Shelf {
+export interface BoxObject {
 	x: number
 	y: number
 	angle: number
 	scale: number
+	// 非经营区域允许独立调整高度，其余物件等比缩放。
+	scaleY?: number
+}
+
+export type Shelf = BoxObject
+
+export interface DrawingObjects {
+	doors: Door[]
+	shelves: Shelf[]
+	cabinet: BoxObject
+	cabinetVisible: boolean
+	warehouse: BoxObject | null
+	nonOperating: BoxObject | null
+}
+
+export interface Selection {
+	kind: string
+	index: number
+}
+
+export interface HitResult extends Selection {
+	action: string
+	handle: number
+	// 移动时为触点相对中心的偏移，缩放时为对侧锚点。
+	x: number
+	y: number
+}
+
+export function getBox(objects: DrawingObjects, kind: string, index: number): BoxObject | null {
+	switch (kind) {
+		case 'cabinet': return objects.cabinetVisible ? objects.cabinet : null
+		case 'warehouse': return objects.warehouse
+		case 'nonOperating': return objects.nonOperating
+		case 'shelf': return objects.shelves[index] ?? null
+		default: return null
+	}
+}
+
+export function boxHeightScale(box: BoxObject): number {
+	return box.scaleY ?? box.scale
 }
 
 // 在画布坐标系内摆放。首个货架靠右，后续货架沿用前一个的角度和缩放。
