@@ -1,4 +1,4 @@
-import { Record } from '../../../../utils/types'
+import type { Record } from '../../../../utils/types'
 
 // 每次调用时再取实例，切换户型后不会继续调用已卸载的画布。
 export function createCanvasCommands(resolve: () => ComponentPublicInstance | null) {

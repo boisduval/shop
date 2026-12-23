@@ -56,7 +56,7 @@ export function createDrawingState() {
 		dragStartOffsetX: 0.0,
 		dragStartOffsetY: 0.0,
 
-		// 选中/激活的对象类型 ('none' | 'door' | 'cabinet' | 'warehouse')
+		// 选中类型配合门、货架的索引定位当前对象。
 		activeObjectType: 'none',
 
 		// 缩放定位锚点

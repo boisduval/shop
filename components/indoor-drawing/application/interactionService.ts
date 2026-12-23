@@ -21,7 +21,10 @@ export function createInteractionService(
 	draw: () => void,
 	emit: (event: string, touch: TouchEvent) => void
 ) {
-	const { RECT_KINDS, readRectObj, writeRectObj, readRectFlags, setRectFlag, resetRectFlags, hasRectInteraction, rectActionKind } = objects
+	const {
+		RECT_KINDS, readRectObj, writeRectObj, readRectFlags,
+		setRectFlag, resetRectFlags, hasRectInteraction, rectActionKind
+	} = objects
 	const viewZoom = () : number => props.freeViewport ? props.zoom : state.viewportZoom
 	const viewPanX = () : number => props.freeViewport ? props.panX : state.viewportPanX
 	const viewPanY = () : number => props.freeViewport ? props.panY : state.viewportPanY

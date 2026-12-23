@@ -1,4 +1,4 @@
-import { Record } from '../../../../utils/types'
+import type { Record } from '../../../../utils/types'
 
 // 查询必须限定在画布所属的组件实例内。
 export function exportCanvasImage(

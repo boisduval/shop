@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { calculatePolygonArea, generateWallSegments, snapDoorToWall } from '../components/indoor-drawing/domain/geometry.ts'
 import { fitViewportToPoints } from '../components/indoor-drawing/domain/freeDrawing.ts'
+import { createCanvasCommands } from '../components/indoor-drawing/infrastructure/canvas/canvasCommands.ts'
+import { toThreeData } from '../components/indoor-drawing/infrastructure/three/threeAdapter.ts'
 import test from 'node:test'
 import { getTrapezoidPreset, isTrapezoid } from '../components/indoor-drawing/domain/shapes.ts'
 import { createNextShelf } from '../components/indoor-drawing/domain/objects.ts'
@@ -46,4 +48,49 @@ test('闭合墙体、门投影与吸附阈值符合原行为', () => {
 	assert.deepEqual(snapDoorToWall({x: 80, y: 19}, walls), {x: 80, y: 0, angle: 0, isSnapped: true})
 	assert.equal(snapDoorToWall({x: 80, y: 20}, walls).isSnapped, false)
 	assert.deepEqual(fitViewportToPoints([], 300, 300), {zoom: 1, panX: 0, panY: 0})
+})
+
+test('画布切换后命令读取新实例，未挂载时返回空结果', () => {
+	let canvas = null
+	const commands = createCanvasCommands(() => canvas)
+	const calls = []
+	commands.addDoor()
+	assert.equal(commands.get3dData(), null)
+	commands.exportImage(path => calls.push(path))
+	canvas = { $callMethod: name => calls.push('rect:' + name) }
+	commands.addShelf()
+	canvas = { $callMethod: name => calls.push('free:' + name) }
+	commands.deleteSelected()
+	assert.deepEqual(calls, ['', 'rect:addShelf', 'free:deleteSelected'])
+})
+
+test('3D 适配保留像素坐标、多门、首扇门与首个货架', () => {
+	const vertices = [{ x: 0, y: 0 }, { x: 160, y: 0 }, { x: 0, y: 120 }]
+	const state = {
+		canvasWidth: 375, canvasHeight: 300,
+		cabinetX: 30, cabinetY: 30, cabinetScale: 1, cabinetAngle: 0,
+		doors: [{ x: 70, y: 0, angle: 0, width: 40, thickness: 6 }, { x: 120, y: 0, angle: 0, width: 30, thickness: 6 }],
+		shelves: [createNextShelf(300, 20, null)],
+		isWarehouseInitialized: false, isNonOperatingInitialized: false
+	}
+	const data = toThreeData(state, vertices, 'default')
+	assert.deepEqual(data.vertices, vertices)
+	assert.equal(data.width, 375)
+	assert.equal(data.doors.length, 2)
+	assert.equal(data.doorX, 70)
+	assert.equal(data.doorWidth, 40)
+	assert.deepEqual(data.shelf, data.shelves[0])
+	assert.equal(data.warehouse, null)
+	assert.equal(data.nonOperatingArea, null)
+})
+
+test('视口居中后，首尾点仍能按同一组参数还原', () => {
+	const points = [{x: -20, y: 30}, {x: 140, y: 150}]
+	const view = fitViewportToPoints(points, 380, 300, 40)
+	assert.equal(60 * view.zoom + view.panX, 190)
+	assert.equal(90 * view.zoom + view.panY, 150)
+	for (const p of points) {
+		const screenX = p.x * view.zoom + view.panX
+		assert.ok(Math.abs((screenX - view.panX) / view.zoom - p.x) < 1e-9)
+	}
 })

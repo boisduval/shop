@@ -425,7 +425,7 @@ function placeCabinet(scene, cabinet, centerX, centerY, scale, onLoadComplete) {
   const isLShape =
     cabinet.cabinetStyle === "l_shape" ||
     cabinet.cabinetStyle === "l_shape_mirror";
-  const baseW = isLShape ? 40.0 : 45.0; // matches 2D width in canvasUtils.ts
+  const baseW = isLShape ? 40.0 : 45.0; // matches 2D width in canvas/canvas.ts
   const cabScaleVal = cabinet.scale || 1.0;
 
   const finalW = (baseW * cabScaleVal) / scale;

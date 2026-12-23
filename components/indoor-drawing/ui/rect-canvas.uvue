@@ -4,11 +4,10 @@
 
 <script setup lang="uts">
 	import { createCanvasCommands } from '../infrastructure/canvas/canvasCommands'
-	import { ref, computed, watch, PropType } from 'vue'
+	import { ref, watch, PropType } from 'vue'
 	import { Record } from '../../../utils/types'
-	import { Point, calculatePolygonArea } from '../domain/geometry'
-	import { getCanvasScale, getRoomVertices } from '../domain/roomLayout'
-	import { RoomFrame, renderRect } from '../infrastructure/canvas/roomRenderer'
+	import { useRoom } from '../application/useRoom'
+	import { renderRect } from '../infrastructure/canvas/roomRenderer'
 	import BaseShapeCanvas from './base-shape-canvas.uvue'
 
 	const props = defineProps({
@@ -29,39 +28,14 @@
 	const baseCanvasRef = ref<ComponentPublicInstance | null>(null)
 	const emit = defineEmits(['update:area', 'selection-change'])
 	const onSelectionChange = (hasSelection: boolean) => emit('selection-change', hasSelection)
-	const padding = 40.0
-
-	// 局部状态存储当前画布真实的宽高
-	const currentWidth = ref(300.0)
-	const currentHeight = ref(300.0)
-
-	const canvasScale = computed(() : number => {
-		return getCanvasScale('rect', props.params, currentWidth.value, currentHeight.value, padding)
-	})
-
-	const roomVertices = computed(() : Point[] => {
-		return getRoomVertices('rect', props.params, currentWidth.value, currentHeight.value, canvasScale.value)
-	})
-
-	const calculatedAreaValue = computed(() : number => {
-		return calculatePolygonArea(roomVertices.value, canvasScale.value)
-	})
-
-	watch(calculatedAreaValue, (newVal) => {
-		emit('update:area', Math.round(newVal * 100) / 100)
-	}, { immediate: true })
+	const { roomVertices, getFrame } = useRoom(
+		() => 'rect',
+		() => props.params,
+		(area: number) => emit('update:area', area)
+	)
 
 	const drawRect = (ctx: CanvasRenderingContext2D, width: number, height: number) => {
-		currentWidth.value = width
-		currentHeight.value = height
-
-		renderRect(ctx, width, height, {
-			vertices: roomVertices.value,
-			scale: canvasScale.value,
-			area: calculatedAreaValue.value,
-			params: props.params,
-			shape: 'rect'
-		} as RoomFrame)
+		renderRect(ctx, width, height, getFrame(width, height))
 	}
 
 	watch([() => props.params, () => props.cabinetStyle], () => {

@@ -6,7 +6,7 @@
 		<!-- 头部区域 (AppHeader) -->
 		<app-header :active-step="activeStep" :selected-template="selectedTemplateName" :steps="steps"></app-header>
 
-		<indoor-drawing ref="drawingRef" :active="activeStep === 1" @area-change="onAreaUpdate">
+		<indoor-drawing class="drawing-host" ref="drawingRef" :active="activeStep === 1" @area-change="onAreaUpdate">
 			<template #before>
 				<!-- 步骤 0：选择模板 -->
 				<view v-show="activeStep === 0" class="step-content">
@@ -61,7 +61,7 @@
 		return found != null ? found.value : ''
 	})
 
-	// 第一步绘制平面图生成的数据
+	// 平面图实时面积与最近一次导出的图片
 	const drawingData = computed(() => {
 		return {
 			calculatedArea: currentArea.value,
@@ -163,6 +163,11 @@
 		width: 100%;
 		height: 100%;
 		z-index: -1;
+	}
+
+	.drawing-host {
+		flex: 1;
+		min-height: 0;
 	}
 
 	.step-content {

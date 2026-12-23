@@ -28,29 +28,29 @@
 
 		<!-- 底部操作按钮行 (在画布卡片外面) -->
 		<view class="toolbar">
-			<button 
-				:class="['btn', isSnapEnabled ? 'btn-active-snap' : 'btn-inactive-snap']" 
+			<button
+				:class="['btn', isSnapEnabled ? 'btn-active-snap' : 'btn-inactive-snap']"
 				@tap="toggleSnap"
 			>
 				{{ isSnapEnabled ? '吸附: 开' : '吸附: 关' }}
 			</button>
-			<button 
-				v-if="!isClosed" 
-				class="btn btn-action btn-close" 
+			<button
+				v-if="!isClosed"
+				class="btn btn-action btn-close"
 				:disabled="points.length < 3"
 				@tap="closeShape"
 			>
 				闭合
 			</button>
-			<button 
-				class="btn btn-action btn-undo" 
+			<button
+				class="btn btn-action btn-undo"
 				:disabled="points.length === 0"
 				@tap="undo"
 			>
 				撤销
 			</button>
-			<button 
-				class="btn btn-action btn-clear" 
+			<button
+				class="btn btn-action btn-clear"
 				:disabled="points.length === 0"
 				@tap="clear"
 			>

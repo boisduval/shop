@@ -18,10 +18,10 @@
 </template>
 
 <script setup lang="uts">
-	import { watch, nextTick, PropType, getCurrentInstance, onMounted } from 'vue'
+	import { watch, PropType, getCurrentInstance, onMounted } from 'vue'
 	import { Point } from '../domain/geometry'
-	import { Scene, renderScene } from '../infrastructure/canvas/renderer'
-	import { fitViewportToPoints } from '../domain/freeDrawing'
+	import { renderScene } from '../infrastructure/canvas/renderer'
+	import { Viewport, fitViewportToPoints } from '../domain/freeDrawing'
 	import { createInteractionService } from '../application/interactionService'
 
 	import { createDrawingState } from '../application/drawingState'
@@ -113,7 +113,8 @@
 				state.canvasWidth = canvas.offsetWidth
 				state.canvasHeight = canvas.offsetHeight
 				canvasCtx!.scale(dpr, dpr)
-				nextTick(() => {
+				// 画布节点已就绪，初始化只等待当前任务结束，不依赖其他组件的更新队列。
+				setTimeout(() => {
 					if (props.vertices.length >= 3 && state.doors.length === 0 && !state.isDoorDeletedByUser) {
 						initFirstDoor()
 					}
@@ -126,49 +127,28 @@
 					draw()
 					if (!props.freeViewport) {
 						// draw() 已按真实尺寸更新顶点，等顶点传回后再回焦，保证与按钮回焦用同一组数据
-						nextTick(() => {
-							focusContent()
-						})
+						setTimeout(() => focusContent(), 0)
 					}
-				})
+				}, 0)
 			}
 		})
 	}
 
-	onMounted(() => {
-		if (props.activeStep === 1) {
-			setTimeout(() => {
-				initContext()
-			}, 150)
-		}
-	})
-
-	watch(() => props.activeStep, (newStep) => {
-		if (newStep === 1) {
-			setTimeout(() => {
-				initContext()
-			}, 150)
-		}
-	})
+	// 等步骤切换后的布局稳定，再按原有延时测量画布。
+	const scheduleInit = () => {
+		if (props.activeStep === 1) setTimeout(initContext, 150)
+	}
+	onMounted(scheduleInit)
+	watch(() => props.activeStep, scheduleInit)
 
 	watch(() => props.cabinetStyle, () => {
 		draw()
 	})
 
-	// free 模式的视口由父组件计算后经 props 传入，props 变化必须立即重绘，
-	// 否则画面会一直沿用旧变换，直到下一次交互才突然跳到新视口
-	let freeViewportDrawPending = false
-	const scheduleFreeViewportDraw = () => {
-		if (!props.freeViewport || freeViewportDrawPending) return
-		freeViewportDrawPending = true
-		nextTick(() => {
-			freeViewportDrawPending = false
-			draw()
-		})
-	}
-	watch(() => props.zoom, scheduleFreeViewportDraw)
-	watch(() => props.panX, scheduleFreeViewportDraw)
-	watch(() => props.panY, scheduleFreeViewportDraw)
+	// 合并同一帧的缩放与平移变化，等三个属性都更新后再画。
+	watch([() => props.zoom, () => props.panX, () => props.panY], () => {
+		if (props.freeViewport) draw()
+	}, { flush: 'post' })
 
 	watch(() => state.activeObjectType, () => {
 		emitSelectionChange()
@@ -205,34 +185,11 @@
 	const draw = () => {
 		const ctx = canvasCtx
 		if (ctx == null) return
-		renderScene(ctx, props, {
+		renderScene(ctx, props, state, {
 			panX: viewPanX(),
 			panY: viewPanY(),
-			zoom: viewZoom(),
-			isCabinetInitialized: state.isCabinetInitialized,
-			cabinetX: state.cabinetX,
-			cabinetY: state.cabinetY,
-			cabinetAngle: state.cabinetAngle,
-			cabinetScale: state.cabinetScale,
-			activeObjectType: state.activeObjectType,
-			isWarehouseInitialized: state.isWarehouseInitialized,
-			warehouseX: state.warehouseX,
-			warehouseY: state.warehouseY,
-			warehouseAngle: state.warehouseAngle,
-			warehouseScale: state.warehouseScale,
-			shelves: state.shelves,
-			activeShelfIndex: state.activeShelfIndex,
-			isNonOperatingInitialized: state.isNonOperatingInitialized,
-			nonOperatingX: state.nonOperatingX,
-			nonOperatingY: state.nonOperatingY,
-			nonOperatingAngle: state.nonOperatingAngle,
-			nonOperatingScaleX: state.nonOperatingScaleX,
-			nonOperatingScaleY: state.nonOperatingScaleY,
-			doors: state.doors,
-			isDragging: state.isDragging,
-			activeDoorIndex: state.activeDoorIndex,
-			isRotating: state.isRotating
-		} as Scene)
+			zoom: viewZoom()
+		} as Viewport)
 	}
 
 	const getFocusPoints = () : Point[] => {

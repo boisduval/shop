@@ -1,6 +1,7 @@
 import { ref, watch } from 'vue'
 import { Record } from '../../../utils/types'
 import { DrawingResult } from '../types'
+import { createCanvasCommands } from '../infrastructure/canvas/canvasCommands'
 import { getTrapezoidPreset } from '../domain/shapes'
 
 export function useDrawing(
@@ -35,15 +36,7 @@ export function useDrawing(
 		drawingParams.value['trapOffset'] = preset.offset
 	})
 
-	const callActiveCanvas = (method : string) => {
-		const canvas = resolveCanvas(selectedShape.value)
-		if (canvas != null) canvas.$callMethod(method)
-	}
-
-	const handleAddDoor = () => callActiveCanvas('addDoor')
-	const handleAddShelf = () => callActiveCanvas('addShelf')
-	const handleAddNonOperating = () => callActiveCanvas('addNonOperating')
-	const handleDeleteSelected = () => callActiveCanvas('deleteSelected')
+	const commands = createCanvasCommands(() => resolveCanvas(selectedShape.value))
 
 	const show3dPreview = ref(false)
 	const activeRoomData = ref<Record<string, any>>({})
@@ -55,7 +48,7 @@ export function useDrawing(
 			return
 		}
 
-		const data = canvas.$callMethod('get3dData') as Record<string, any> | null
+		const data = commands.get3dData()
 		if (data == null) {
 			uni.showToast({ title: '无法获取户型数据', icon: 'none' })
 			return
@@ -71,22 +64,19 @@ export function useDrawing(
 	}
 
 	const exportDrawing = (done : (result : DrawingResult) => void) => {
-		const finish = (path : string) => {
+		commands.exportImage((path: string) => {
 			done({ image: path, calculatedArea: currentArea.value } as DrawingResult)
-		}
-		const canvas = resolveCanvas(selectedShape.value)
-		if (canvas == null) {
-			finish('')
-			return
-		}
-		canvas.$callMethod('exportImage', finish)
+		})
 	}
 
 	return {
 		selectedShape, selectedCabinetStyle, drawingParams,
 		hasDeletableSelection, onSelectionChange, onAreaUpdate,
-		handleAddDoor, handleAddShelf, handleAddNonOperating,
-		handleDeleteSelected, open3dPreview, activeRoomData,
+		handleAddDoor: commands.addDoor,
+		handleAddShelf: commands.addShelf,
+		handleAddNonOperating: commands.addNonOperating,
+		handleDeleteSelected: commands.deleteSelected,
+		open3dPreview, activeRoomData,
 		show3dPreview, exportDrawing
 	}
 }

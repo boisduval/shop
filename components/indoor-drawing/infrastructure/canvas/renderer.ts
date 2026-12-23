@@ -1,4 +1,5 @@
 import { drawDoor, drawCabinet, drawLegends, COLOR_CABINET, COLOR_WAREHOUSE, COLOR_NON_OPERATING_STROKE } from './canvas'
+import type { Viewport } from '../../domain/freeDrawing'
 import { Door, Shelf } from '../../domain/objects'
 
 type DrawLayer = (ctx: CanvasRenderingContext2D, width: number, height: number) => void
@@ -11,10 +12,7 @@ export interface CanvasLayers {
 	cabinetStyle: string
 }
 
-export interface Scene {
-	panX: number
-	panY: number
-	zoom: number
+interface Scene {
 	isCabinetInitialized: boolean
 	cabinetX: number
 	cabinetY: number
@@ -41,12 +39,12 @@ export interface Scene {
 }
 
 // 保持原有覆盖顺序，先绘房间和物件，再绘标注与图例。
-export function renderScene(ctx: CanvasRenderingContext2D, props: CanvasLayers, scene: Scene) {
+export function renderScene(ctx: CanvasRenderingContext2D, props: CanvasLayers, scene: Scene, viewport: Viewport) {
 	const canvas = ctx.canvas
 	ctx.clearRect(0, 0, canvas.offsetWidth, canvas.offsetHeight)
 	ctx.save()
-	ctx.translate(scene.panX, scene.panY)
-	ctx.scale(scene.zoom, scene.zoom)
+	ctx.translate(viewport.panX, viewport.panY)
+	ctx.scale(viewport.zoom, viewport.zoom)
 	// 传递 css 逻辑宽高，而不是乘以 dpr 后的物理像素宽高
 	props.drawFn(ctx, canvas.offsetWidth, canvas.offsetHeight)
 
@@ -62,7 +60,7 @@ export function renderScene(ctx: CanvasRenderingContext2D, props: CanvasLayers, 
 				scene.cabinetScale,
 				scene.cabinetScale,
 				scene.activeObjectType === 'cabinet',
-				scene.zoom
+				viewport.zoom
 			)
 		}
 
@@ -77,7 +75,7 @@ export function renderScene(ctx: CanvasRenderingContext2D, props: CanvasLayers, 
 				scene.warehouseScale,
 				scene.warehouseScale,
 				scene.activeObjectType === 'warehouse',
-				scene.zoom,
+				viewport.zoom,
 				'仓库'
 			)
 		}
@@ -94,7 +92,7 @@ export function renderScene(ctx: CanvasRenderingContext2D, props: CanvasLayers, 
 				shelf.scale,
 				shelf.scale,
 				scene.activeObjectType === 'shelf' && scene.activeShelfIndex === i,
-				scene.zoom,
+				viewport.zoom,
 				'货架'
 			)
 		}
@@ -110,7 +108,7 @@ export function renderScene(ctx: CanvasRenderingContext2D, props: CanvasLayers, 
 				scene.nonOperatingScaleX,
 				scene.nonOperatingScaleY,
 				scene.activeObjectType === 'nonOperating',
-				scene.zoom,
+				viewport.zoom,
 				'非经营区域'
 			)
 		}
@@ -127,7 +125,7 @@ export function renderScene(ctx: CanvasRenderingContext2D, props: CanvasLayers, 
 				scene.isDragging && scene.activeDoorIndex === i,
 				scene.isRotating && scene.activeDoorIndex === i,
 				scene.activeObjectType === 'door' && scene.activeDoorIndex === i,
-				scene.zoom
+				viewport.zoom
 			)
 		}
 

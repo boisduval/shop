@@ -1,6 +1,6 @@
 <template>
 	<view class="indoor-drawing">
-		<!-- 步骤 1 的非滚动 Canvas 画布区域 (参考官方示例，放在滚动区域外) -->
+		<!-- 画布在滚动区外，切换步骤和预览时保持挂载。 -->
 		<view v-show="activeStep === 1 && selectedShape !== 'free' && !show3dPreview"
 			class="preview-container preview-container-edit grid-bg">
 			<rect-canvas ref="rectCanvasRef" v-if="selectedShape === 'rect'" :cabinet-style="selectedCabinetStyle"
@@ -24,7 +24,7 @@
 
 				<slot name="before"></slot>
 
-				<!-- 步骤 1：参数输入与配置区 -->
+				<!-- 参数和操作区随页面滚动。 -->
 				<view v-show="activeStep === 1" class="step-content">
 					<!-- 3D 预览与大门操作按钮行 -->
 					<view class="action-btn-row">
@@ -113,43 +113,6 @@
 		width: 100%;
 	}
 
-	.card {
-		background-color: rgba(255, 255, 255, 0.9);
-		border-radius: 12px;
-		padding: 16px;
-		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-	}
-
-	.card-title {
-		font-size: 16px;
-		font-weight: bold;
-		color: #333333;
-		margin-bottom: 16px;
-	}
-
-
-
-	.canvas-placeholder {
-		height: 300px;
-		background-color: #f0f2f5;
-		border: 2px dashed #d9d9d9;
-		border-radius: 8px;
-		justify-content: center;
-		align-items: center;
-	}
-
-	.placeholder-text {
-		font-size: 16px;
-		color: #595959;
-		font-weight: bold;
-		margin-bottom: 8px;
-	}
-
-	.placeholder-subtext {
-		font-size: 12px;
-		color: #8c8c8c;
-	}
-
 	.selector-wrapper {
 		margin-bottom: 12px;
 		width: 100%;
@@ -160,36 +123,10 @@
 		width: calc(100% - 16px);
 	}
 
-	.btn-3d-preview {
-		width: 100%;
-		height: 40px;
-		margin: 0 0 16px;
-		background-image: linear-gradient(90deg, #3b82f6 0%, #4f46e5 100%);
-		border: none;
-		border-radius: 12px;
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
-		box-shadow: 0 4px 10px 0 rgba(59, 130, 246, 0.2);
-		transition: all 0.2s cubic-bezier(0.23, 1, 0.32, 1);
-	}
-
-	.btn-3d-preview:active {
-		transform: scale(0.95);
-		box-shadow: 0 2px 5px 0 rgba(59, 130, 246, 0.15);
-	}
-
 	.icon-3d {
 		width: 14px;
 		height: 14px;
 		margin-right: 6px;
-	}
-
-	.btn-3d-text {
-		color: #ffffff;
-		font-weight: bold;
-		font-size: 12px;
 	}
 
 	.action-btn-row {

@@ -1,99 +1,44 @@
-# 室内绘图重构方案
+# 室内绘图模块维护指南
 
-设计草案 · 基线 main / c93c106 · 适用 uni-app x、UTS 和现有微信小程序 3D 预览
+室内勘验页面负责模板、步骤、表单与报告。绘图模块位于 `components/indoor-drawing/`。本次保留原有五种户型、三套画布及其生命周期。室外绘图独立。
 
-## 1. 核心决策
+## 页面接口
 
-保留「选择模板 → 绘制平面图 → 填表与生成报告」。绘图步骤只挂载一个 IndoorEditor，页面持有一次勘验的编辑会话。矩形、三类梯形和自由轮廓各自负责生成或编辑边界，闭合后共用门、柜台、仓库、货架、非经营区的编辑逻辑。
-
-第一期覆盖现有单房间流程。暂缓多房间、云端存档和扩充 3D 模型。沿用 Vue 响应式能力和 Canvas 2D，无需新增全局状态库。
-
-### 现状与风险
-
-| 代码位置 | 当前行为 | 重构落点 |
-| --- | --- | --- |
-| pages/index/index.uvue | 预览、加门、导出分别选择三个 ref，空路径仍可进入表单 | 页面只提交操作，导出成功再流转 |
-| components/drawing-canvas/rect-canvas.uvue、trap-canvas.uvue | 由画布尺寸算顶点，再换算面积 | 米制参数直接生成几何和面积 |
-| free-canvas.uvue | 40 像素/米，维护顶点、吸附、撤销以及视口手势 | 拆出自由轮廓工具和公共视口 |
-| base-shape-canvas.uvue | 维护对象、手势、初始化、绘制、导出和 3D 数据，依赖多个 watch | 显式命令更新文档，渲染只读 |
-| utils/three-d-renderer.js | 以 10 像素/米解析顶点和门宽 | 在独立适配器中统一转换 |
-
-例如自由绘图一条 4 米的边在原坐标中长 160 像素，直接交给现有 3D 渲染器会按 16 米计算。规则户型的比例又随屏幕变化。优先解决这条数据链路，随后再合并组件。
-
-## 2. 模块边界与依赖
-
-```text
-pages/index/index.uvue           模板、步骤、表单、报告，持有 session
-  └─ components/indoor/IndoorEditor.uvue
-       ├─ 参数面板 / 工具栏 ── 命令 ───────────┐
-       └─ IndoorCanvas.uvue ─ 触摸 → tools ────┤
-                                            ↓
-                               session → domain
-                                  ↓ 只读快照
-                         ┌────────┼─────────┐
-                       2D 画布   3D 适配器   平面图导出
+```vue
+<indoor-drawing ref="drawingRef" class="drawing-host"
+    :active="activeStep === 1" @area-change="onAreaUpdate">
+    <template #before><!-- 模板选择 --></template>
+    <template #after><!-- 表单 --></template>
+</indoor-drawing>
 ```
 
-建议目录如下。每行按职责划分，迁移到对应阶段再建文件。
+- `active` 控制绘图步骤是否可见。切换步骤时保持挂载，切换户型时按原有条件创建和销毁各自画布。
+- `area-change` 传递实时面积，保留表单原有的自动回填时机。前后两个插槽共享滚动区，画布留在滚动区外。
+- 唯一公开方法为 `exportDrawing(done)`，回调接收 `DrawingResult`，包含 `calculatedArea` 和 `image`。空路径时页面沿用上次图片并进入表单。页面负责加载提示和报告保存。
 
-| 位置 | 责任与限制 |
-| --- | --- |
-| utils/indoor/domain/ | model、outline、geometry、objects、commands。纯 TS 函数，使用 UTS 支持的类型，不访问 Vue、uni、画布 |
-| utils/indoor/editor/ | session、history、viewport、tools。接收标准化的触点，输出预览或一次文档变更 |
-| utils/indoor/render/ | scene 计算墙段、对象轮廓和标注，canvas2d 按顺序绘制。命中检测复用相同的轮廓 |
-| utils/indoor/adapters/ | legacy、three、image。转换旧数据、封装平台导出和错误处理 |
-| components/indoor/ | 绑定面板和触摸事件，管理 Canvas 节点、测量、重绘调度与销毁 |
+## 分层与调用
 
-依赖从 UI 指向编辑器和领域层。旧组件只通过临时适配器接入。保留 utils/exportUtils.ts 的报告职责。室外绘图独立演进。
-
-## 3. 哪些数据由谁持有
-
-| 数据 | 内容 | 生命周期 |
+| 层 | 入口 | 责任 |
 | --- | --- | --- |
-| IndoorDocument | outline、doors、cabinet、warehouse、shelves、nonOperatingArea | 跟随本次勘验，可撤销 |
-| EditorSession | document、revision、undo/redo、selectionId、tool、gesture、viewport | 页面创建，离开页面释放 |
-| SceneSnapshot | 由指定版本派生的顶点、墙段、对象姿态、面积 | 文档变更时重算，供预览和导出读取 |
-| 页面数据 | 模板、表单、步骤、导出结果及对应版本 | 前后切步骤保留 |
+| 业务页面 | pages/index/index.uvue | 选择模板、切换步骤、接收面积和图片、调用报告生成 |
+| 绘图组件 | indoor-drawing.uvue、ui/ | 组合工具栏、选择器、参数面板、三类画布和预览。绑定节点、组件事件与生命周期 |
+| 应用 | application/ | useDrawing 调度操作，useRoom 和 useFreeDrawing 管理户型，drawingState 为每张画布创建独立状态，objectService 管理对象，interactionService 和 hitTest 分发手势，exportService 组织导出 |
+| 领域 | domain/ | shapes 和 roomLayout 计算规则户型，geometry 处理面积、墙段和门吸附，freeDrawing 处理自由绘图视口和吸附，controls 计算手柄变换，objects 定义门、货架和摆放规则 |
+| 基础设施 | infrastructure/ | canvas 下的 canvasCommands 封装组件方法，renderer 组合房间、物件和标注。export 封装微信画布导出，three 适配原 3D 数据和模型加载 |
 
-**边界只存一份。** 规则户型保存类型和尺寸，自由户型保存有序、带稳定 ID 的顶点和 closed。用显式类型分别描述参数，避免透传 Record<string, any>。规则户型的派生顶点不回写。自由轮廓闭合时不重复首点。
+应用层按操作调用领域函数或平台适配器。领域函数不读写 Vue 状态，不依赖画布节点。渲染器读取当前状态和视口，绘制时不改变物件。房间尺寸由画布测量后传给应用层。
 
-- 矩形按 (0,0)、(w,0)、(w,h)、(0,h) 生成。梯形按 (offset,0)、(offset+top,0)、(bottom,h)、(0,h) 生成，直角梯形强制 offset 为零，倒梯形允许负偏移。
-- 长度用米，面积用平方米，角度用弧度。平面向右为正 X，向下为正 Y。闭合后用鞋带公式取面积绝对值，显示时才保留两位小数。未闭合时面积为空。拒绝非有限值、零长边、退化和自交轮廓。
-- 门保存 id、wallId、沿墙中心比例 t 和 widthM。规则墙按语义命名，自由墙由相邻顶点 ID 确定。中心为 A+t(B−A)，角度取墙方向。墙长 L 时将 t 限制在 [widthM/(2L), 1−widthM/(2L)]。墙消失或太短时提示重新挂靠，阻止无效导出。
-- 柜台、仓库、非经营区各为可空单例，门和货架为列表。普通对象存 id、中心、角度、实际宽深及必要的样式。按类别限制等比和独立缩放。选择按 ID，删除后清空选择。
-- 默认门和设备由创建房间或首次闭合的命令一次生成。重绘、尺寸变化、返回上一步都不能复活用户已删除的对象。
+### 常见调用链
 
-## 4. 坐标与交互
+- 新增货架经过工具栏 → useDrawing → canvasCommands → 当前画布 → objectService → createNextShelf → 更新选中项与重绘。
+- 触摸事件由基础画布交给 interactionService。自由绘图先处理顶点和视口手势，未消费的事件继续做物件命中。命中手柄时记录对角锚点。
+- 平面图导出经过 exportDrawing → 当前户型画布 → exportService → imageExporter。自由绘图用原有的导出标志临时隐藏顶点。
+- 3D 预览经过 get3dData → threeAdapter → three-d-preview → three-d-renderer。保留原像素坐标、比例尺和首扇门、首个货架兼容字段。
 
-屏幕逻辑坐标 = 世界坐标 × fitScale × zoom + translation。触点先扣除画布左上角，再做逆变换。fitScale 由可用宽高和外包框确定，translation 包含居中和用户平移。DPR 仅参与画布背板分辨率。手柄和命中半径保持固定逻辑像素。自由绘制过程中冻结初始比例，闭合后可主动适配视野。
+## 扩展与验证
 
-一次手势仅有一个处理者。按「选中对象手柄 → 当前工具可编辑的顶点或边 → 对象逆绘制顺序 → 空白」命中。自由绘制时空白轻触加点，浏览时拖动空白平移。双指接管时丢弃未提交拖动，以双指中心下的世界点为缩放锚点，抬起后等待全部触点释放。touchcancel 恢复起始状态。
-
-**以拖门为例**
-
-1. 按下记录门 ID 和初始文档。移动时将世界坐标投影到候选墙段，计算 t 和有效宽度，仅更新预览。
-2. 松手提交 MoveDoor(id, wallId, t)。校验通过后原子更新文档，记录一条历史，revision 加一。无效拖动恢复原位。
-3. 新快照同时供门符号、3D 墙洞和导出使用。撤销恢复旧文档并分配新版本，视口保持不变。
-
-首版用有上限的文档快照实现历史，建议先保留 50 次。连续移动每帧最多重绘一次，松手才入栈。自由加点、闭合、修改边长、增删对象、切换户型分别作为可撤销操作。新编辑清空 redo。建议切换户型时若已有手工布局则明确提示，确认后整体替换并支持撤销。
-
-## 5. 预览、导出和错误处理
-
-- 2D 按背景、房间、设备、尺寸标注、编辑辅助层绘制。导出使用独立的全图视口，复用前四层，包含面积，排除选框、手柄和吸附线。无需改动屏幕视口。
-- 3D 首版保留现有 createThreeScene。适配器将米制顶点、门中心、门宽和柜台位置统一乘 10，角度沿用弧度。柜台缩放按对应样式的基准尺寸换算。旧像素对象迁移时先用原画布比例还原米制尺寸。保留现有渲染器已支持的内容，货架等额外模型单独验收后再启用。
-- 下一步先确认轮廓闭合、对象有效且无未完成手势。冻结版本 r，导出期间禁止重复提交。仅当返回非空路径且当前版本仍为 r 才写入 {revision, image, area} 并进入表单。失败时结束加载，留在编辑页可重试。返回重编后旧图失效，生成报告前再次核对版本。
-- 页面卸载时取消重绘并忽略迟到回调。画布挂载失败时仍保留文档，允许重新挂载。
-
-## 6. 迁移顺序与验收
-
-| 阶段 | 可独立交付的改动 | 验收条件 |
-| --- | --- | --- |
-| 1. 坐标与基线 | 新建 geometry、viewport 和 tests/indoor.test.mjs，建立五种户型样例，旧界面保持可用 | 40×30 矩形与上下底 30/50、高 30 的三种梯形面积均为 1200。4×3 自由矩形面积为 12。不同视口下正反变换误差小于 1e-6 米 |
-| 2. 输出统一 | 旧画布提供只读快照，规则图按实际 canvasScale、自由图按 40 逆算，接入 three 和 image | 4 米边交给旧 3D 的长度为 40。缩放平移前后导出范围相同。失败、重复点击、过期回调不误进表单 |
-| 3. 编辑状态上移 | 先迁移矩形和门，再接三种梯形及其余设备。按户型切换新旧实现，每个户型只有一套可写状态 | 删除默认门后改尺寸不会重生。拖动一次撤销一次。改变画布大小不改变面积和设备尺寸 |
-| 4. 自由轮廓 | 迁移加点、吸附、闭合、顶点拖动、改边长与双指手势，复用设备工具 | 撤销闭合恢复草稿，取消手势无残留，门挂靠随墙移动，自交有明确反馈 |
-| 5. 收尾 | 真机走完模板、绘图、3D、表单、报告，移除三个旧入口和临时适配器 | 无按户型分发的 $callMethod，返回编辑后报告使用最新图，室外回归通过 |
-
-纯函数测试沿用 tests/outdoor.test.mjs 的 node:test 方式。支持直接读取 TypeScript 的 Node 环境中运行 node --test tests/indoor.test.mjs tests/outdoor.test.mjs。UTS 编译、触摸、Canvas 导出和 3D 加载另用 HBuilderX 与微信开发者工具及真机验证。上述为拟议验收项，本次仅交付设计。
-
-建议第一个实现分支内的首个提交以几何测试和只读转换为界。迁移期间保留旧组件作为回退入口，避免同一手势同时写入新旧状态。
+- 新增规则户型时先看 domain/shapes.ts 与 roomLayout.ts，再按需接入选择器、参数面板、画布路由和 roomRenderer。矩形和梯形复用 useRoom。
+- 新增物件时先定义对象数据与摆放规则，再接入 objectService、命中和操作逻辑、渲染及回焦范围。按需求单独接入 3D。
+- 新增工具栏动作时在模块内部绑定，页面无需增加画布引用。
+- 使用支持 TypeScript 类型擦除的 Node 运行 `node --test tests/indoor.test.mjs tests/outdoor.test.mjs`。
+- 每次修改组件挂载、视口或输出逻辑后，使用 HBuilderX 编译微信小程序。进入绘图后先检查未触摸的首帧，再验证五种户型、物件增删、自由绘制闭合与撤销、预览返回、表单回填与再次编辑。仅验证计算函数无法覆盖首次绘制时机。
