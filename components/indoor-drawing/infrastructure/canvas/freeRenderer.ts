@@ -1,5 +1,11 @@
+import type { Point } from '../../domain/geometry'
+import { pointDistance } from '../../domain/viewport'
 import type { FreeFrame } from '../../domain/frames'
 import { drawAreaText, drawSegmentLabel } from './canvas'
+
+// 使用屏幕逻辑像素，避免小户型自动放大后墙线和标注过粗。
+const WALL_WIDTH = 3.5
+const PREVIEW_WIDTH = 2
 
 export function renderFree(ctx: CanvasRenderingContext2D, width: number, height: number, frame: FreeFrame) {
 	if (frame.points.length === 0) return
@@ -19,7 +25,7 @@ export function renderFree(ctx: CanvasRenderingContext2D, width: number, height:
 
 		// Closed room walls
 		ctx.strokeStyle = '#8A8A8A'
-		ctx.lineWidth = 6.0
+		ctx.lineWidth = WALL_WIDTH / frame.viewport.zoom
 		ctx.lineJoin = 'round'
 		ctx.lineCap = 'round'
 		ctx.beginPath()
@@ -32,7 +38,7 @@ export function renderFree(ctx: CanvasRenderingContext2D, width: number, height:
 	} else {
 		// Ordinary blue line path
 		ctx.strokeStyle = '#3B66F5'
-		ctx.lineWidth = 2.0
+		ctx.lineWidth = PREVIEW_WIDTH / frame.viewport.zoom
 		ctx.beginPath()
 		ctx.moveTo(frame.points[0].x, frame.points[0].y)
 		for (let i = 1; i < frame.points.length; i++) {
@@ -46,7 +52,7 @@ export function renderFree(ctx: CanvasRenderingContext2D, width: number, height:
 	if (frame.isDrawingNew && frame.tempEndPoint != null) {
 		ctx.save()
 		ctx.strokeStyle = '#3B66F5'
-		ctx.lineWidth = 2.0
+		ctx.lineWidth = PREVIEW_WIDTH / frame.viewport.zoom
 		ctx.setLineDash([6, 4])
 		ctx.beginPath()
 		const lastPt = frame.points[frame.points.length - 1]
@@ -98,25 +104,25 @@ export function renderFreeLabels(ctx: CanvasRenderingContext2D, width: number, h
 	if (frame.points.length === 0) return
 	const vp = frame.viewport
 	const n = frame.points.length
-	const limit = frame.isClosed ? n : n - 1
-
+	// 只抵消缩放，保留画布平移。已绘制边和拖动中的边使用同一标注尺寸。
 	ctx.save()
+	ctx.scale(1 / vp.zoom, 1 / vp.zoom)
+	const drawLength = (a: Point, b: Point) => {
+		const x = (a.x + b.x) / 2 * vp.zoom
+		const y = (a.y + b.y) / 2 * vp.zoom
+		const meters = pointDistance(a, b) / frame.scale
+		drawSegmentLabel(ctx, `${meters.toFixed(2)}m`, x, y)
+	}
+	const limit = frame.isClosed ? n : n - 1
 	for (let i = 0; i < limit; i++) {
-		const p1 = frame.points[i]
-		const p2 = frame.points[(i + 1) % n]
-		const midX = (p1.x + p2.x) / 2
-		const midY = (p1.y + p2.y) / 2
-		const distance = Math.sqrt((p2.x - p1.x) * (p2.x - p1.x) + (p2.y - p1.y) * (p2.y - p1.y))
-		drawSegmentLabel(ctx, `${(distance / frame.scale).toFixed(2)}m`, midX, midY)
+		drawLength(frame.points[i], frame.points[(i + 1) % n])
 	}
 	if (frame.isDrawingNew && frame.tempEndPoint != null) {
-		const lastPt = frame.points[n - 1]
-		const cur = frame.tempEndPoint!
-		const midX = (lastPt.x + cur.x) / 2
-		const midY = (lastPt.y + cur.y) / 2
-		const distance = Math.sqrt((cur.x - lastPt.x) * (cur.x - lastPt.x) + (cur.y - lastPt.y) * (cur.y - lastPt.y))
-		drawSegmentLabel(ctx, `${(distance / frame.scale).toFixed(2)}m`, midX, midY)
+		drawLength(frame.points[n - 1], frame.tempEndPoint)
 	}
+	ctx.restore()
+
+	ctx.save()
 	if (!frame.isExporting) {
 		for (let i = 0; i < n; i++) {
 			const pt = frame.points[i]

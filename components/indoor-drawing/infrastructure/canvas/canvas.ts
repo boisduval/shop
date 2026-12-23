@@ -413,12 +413,10 @@ export function drawSegmentLabel(
 	x: number,
 	y: number
 ) {
-	ctx.font = 'bold 10px sans-serif'
+	ctx.font = '10px sans-serif'
 	const textWidth = ctx.measureText(text).width
-	const paddingX = 4
-	const paddingY = 2
-	const labelW = textWidth + paddingX * 2
-	const labelH = 14
+	const labelW = textWidth + 6
+	const labelH = 13
 
 	// 绘制遮挡保护背景矩形
 	ctx.fillStyle = 'rgba(255, 255, 255, 0.8)'
