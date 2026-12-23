@@ -97,6 +97,16 @@ function intervalText(m: Marker) {
 	return m.kind == '被勘验店铺' && m.distance ? '与周边最近零售点间距'+m.distance+'米' : ''
 }
 
+function pointerAnchor(label: Box, marker: Point): Point {
+	if (marker.y == label.y) {
+		return { x:label.x+Math.sign(marker.x-label.x)*label.w/2, y:label.y }
+	}
+	return {
+		x:Math.max(label.x-label.w/2+13,Math.min(label.x+label.w/2-13,marker.x)),
+		y:label.y+Math.sign(marker.y-label.y)*label.h/2
+	}
+}
+
 // Reserve space for every icon before placing callouts. Prefer short leaders on open ground.
 export function layout(markers: Marker[], road: Segment[]) {
 	const occupied: Box[] = [compass]
@@ -112,19 +122,27 @@ export function layout(markers: Marker[], road: Segment[]) {
 		if (m.kind != '附近店铺' && m.kind != '被勘验店铺') continue
 		const interval = intervalText(m)
 		const w = Math.min(200, Math.max(64, 12 + Math.max(12*m.name.length,11*interval.length)))
+		const h = m.kind == '被勘验店铺' ? 36 : 26
 		let chosen: Box | null = null
 		let score = Infinity
-		for (const dy of [-40,40,0,-60,60]) {
-			for (const dx of [0,w/2+23,-w/2-23, w/2-14,14-w/2]) {
-				const b = { x:m.x+dx,y:m.y+dy,w,h:m.kind == '被勘验店铺' ? 36 : 26 }
-				if (b.x<w/2+3 || b.x>397-w/2 || b.y<21 || b.y>379 || occupied.some(o => overlaps(b,o))) continue
-				const leader = line(m.x,m.y,b.x,b.y,0,0,'')
-				if (markers.some(other => other !== m && distance(other,leader)<17)) continue
-				const onRoad = road.some(s => roadClearance(b,s)<0)
-				const cost = Math.hypot(dx,dy) + (onRoad ? 150 : 0)
-				if (cost < score) {
-					score = cost
-					chosen = b
+		for (const gap of [20,30,42]) {
+			const vertical = h/2+gap
+			for (const dy of [-vertical,vertical,0]) {
+				const horizontal = w/2+gap
+				const offsets = dy == 0 ? [horizontal,-horizontal] : [0,w/2-14,14-w/2,horizontal,-horizontal]
+				for (const dx of offsets) {
+					const x = Math.max(w/2+3,Math.min(397-w/2,m.x+dx))
+					const b = { x,y:m.y+dy,w,h }
+					if (b.y<21 || b.y>379 || occupied.some(o => overlaps(b,o))) continue
+					const anchor = pointerAnchor(b,m)
+					const leader = line(m.x,m.y,anchor.x,anchor.y,0,0,'')
+					if (markers.some(other => other !== m && distance(other,leader)<17)) continue
+					const onRoad = road.some(s => roadClearance(b,s)<0)
+					const cost = Math.hypot(anchor.x-m.x,anchor.y-m.y) + (onRoad ? 6 : 0)
+					if (cost < score) {
+						score = cost
+						chosen = b
+					}
 				}
 			}
 		}
@@ -136,16 +154,30 @@ export function layout(markers: Marker[], road: Segment[]) {
 }
 
 export function place(markers: Marker[], marker: Marker, road: Segment[]) {
+	const inspected = markers.find(item => item.kind == '被勘验店铺')
+	const inspectedLabel = marker.kind == '附近店铺' && inspected ? layout(markers,road)?.[0] : null
+	const initialAnchor = inspectedLabel && inspected ? pointerAnchor(inspectedLabel,inspected) : null
+	let fallback: Marker | null = null
 	for (const allowRoad of [false,true]) {
 		for (const y of [130,270,90,310,50,350,170,230,20,380]) {
 			for (const x of [270,130,310,90,350,50,170,230,200,20,380]) {
 				if (!allowRoad && road.some(s => distance({x,y},s)<52)) continue
 				const candidate = { ...marker,x,y }
-				if (layout([...markers,candidate],road)) return candidate
+				const labels = layout([...markers,candidate],road)
+				if (!labels) continue
+				if (inspected && initialAnchor) {
+					const anchor = pointerAnchor(labels[0],inspected)
+					const originalGap = Math.hypot(initialAnchor.x-inspected.x,initialAnchor.y-inspected.y)
+					if (Math.hypot(anchor.x-inspected.x,anchor.y-inspected.y) > originalGap+1) {
+						if (!fallback) fallback = candidate
+						continue
+					}
+				}
+				return candidate
 			}
 		}
 	}
-	return null
+	return fallback
 }
 
 export function renderMap(ctx: CanvasRenderingContext2D, road: Segment[], markers: Marker[], labels: Box[], location: string, selected: number) {

@@ -104,6 +104,18 @@ test('mixed markers have distinct positions and unobstructed shop labels', () =>
 	}
 })
 
+test('the wide interval label stays near the inspected shop on the default road', () => {
+	const road = transformRoad(makeRoad(0),0,false,false)
+	const shop = { kind:'被勘验店铺',x:85,y:115,name:'被勘验店铺',distance:'30.00' }
+	const [before] = layout([shop],road)
+	const neighbor = place([shop],{ kind:'附近店铺',x:0,y:0,name:'附近便利店',distance:'' },road)
+	assert.ok(neighbor)
+	const [label] = layout([shop,neighbor],road)
+	assert.ok(Math.abs(label.x-shop.x)<30)
+	assert.equal(label.y-label.h/2-shop.y,20)
+	assert.deepEqual(label,before)
+})
+
 test('map labels show the inspected interval and facility names only where applicable', () => {
 	const markers = [
 		{kind:'被勘验店铺',x:85,y:115,name:'主店',distance:'30.00'},
