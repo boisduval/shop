@@ -1,32 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { compassCorner, renderMap, layout, makeRoad, transformRoad, place, roadAt, roadTypes, formatDistance } from '../utils/outdoor.ts'
+import { renderMap, layout, makeRoad, transformRoad, place, roadAt, roadTypes, formatDistance } from '../utils/outdoor.ts'
 
-test('compass priority is top left, top right, bottom left, bottom right', () => {
-	const blocked = []
-	for (const [right,bottom] of [[false,false],[true,false],[false,true],[true,true]]) {
-		const corner = compassCorner(makeRoad(0),[],blocked)
-		assert.deepEqual([corner.x > 200,corner.y > 200],[right,bottom])
-		blocked.push(corner)
-	}
-})
-
-test('compass and coordinates share a corner clear of L roads, markers and labels', () => {
-	const road = makeRoad(3)
-	const right = compassCorner(road,[],[])
-	assert.ok(right.x > 200 && right.y < 200)
-	const left = compassCorner(transformRoad(road,0,true,false),[],[])
-	assert.ok(left.x < 200 && left.y < 200)
-	const bottom = compassCorner(makeRoad(0),[left],[right])
-	assert.ok(bottom.y > 200)
-	assert.notEqual(compassCorner(makeRoad(0),[left,bottom],[right]).x,bottom.x)
-})
-
-test('a diagonal crossroad gets a readable single-line coordinate overlay', () => {
+test('compass and coordinates stay at top left when a road crosses them', () => {
 	const calls = []
 	const ctx = new Proxy({measureText:()=>({width:70})}, { get: (o,key) => o[key] ?? ((...args) => calls.push([key,...args])) })
 	const coords = '106.266000, 38.471300'
 	renderMap(ctx,transformRoad(makeRoad(0),45,false,false),[],[],coords,-1)
+	assert.deepEqual(calls.findLast(c => c[0] === 'translate'),['translate',76,42])
 	const north = calls.findIndex(c => c[1] === '北')
 	assert.ok(north > calls.findLastIndex(c => c[0] === 'stroke'))
 	assert.ok(calls.slice(0,north).some(c => c[0] === 'arcTo'))
@@ -97,21 +78,22 @@ test('all five roads have independently editable, hittable segments', () => {
 			segment.name = String(i)
 		})
 		assert.equal(new Set(road.map(s => s.name)).size, road.length)
-		assert.notEqual(makeRoad(type)[0].name, '0')
+		assert.ok(makeRoad(type).every(s => s.name === ''))
 	}
 })
 
 test('mixed markers have distinct positions and unobstructed shop labels', () => {
 	for (const type of roadTypes.keys()) {
 		const road = makeRoad(type)
-		const markers = [{ kind:'被勘验店铺', x:85, y:115, name:'', distance:'' }]
+		const markers = [{ kind:'被勘验店铺', x:85, y:115, name:'被勘验店铺', distance:'' }]
 		for (const kind of ['医院','学校',...Array(6).fill('附近店铺')]) {
 			const marker = place(markers, { kind, name:'附近便利店', distance:'70' }, road)
 			assert.ok(marker)
 			markers.push(marker)
 		}
 		const labels = layout(markers, road)
-		assert.equal(labels.length, 6)
+		assert.equal(labels.length, 7)
+		assert.equal(labels[0].h, 36)
 		for (const b of labels) {
 			assert.ok(b.x >= b.w/2 && b.x <= 400-b.w/2 && b.y >= b.h/2 && b.y <= 400-b.h/2)
 			for (const m of markers) {
@@ -120,4 +102,25 @@ test('mixed markers have distinct positions and unobstructed shop labels', () =>
 		}
 		assert.equal(layout([...markers, markers[0]], road), null)
 	}
+})
+
+test('map labels show the inspected interval and facility names only where applicable', () => {
+	const markers = [
+		{kind:'被勘验店铺',x:85,y:115,name:'主店',distance:'30.00'},
+		{kind:'附近店铺',x:290,y:115,name:'邻店',distance:'99.00'},
+		{kind:'医院',x:85,y:290,name:'',distance:''},
+		{kind:'学校',x:290,y:290,name:'',distance:''}
+	]
+	const calls = []
+	const ctx = new Proxy({}, { get: (_,key) => (...args) => calls.push([key,...args]) })
+	const road = makeRoad(0)
+	renderMap(ctx,road,markers,layout(markers,road),'未获取定位',-1)
+	const text = calls.filter(c => c[0] === 'fillText')
+	const name = text.find(c => c[1] === '主店')
+	const interval = text.find(c => c[1].startsWith('与周边最近零售点间距') && c[1].includes('30.00') && c[1].endsWith('米'))
+	assert.equal(interval[2],name[2])
+	assert.ok(interval[3]>name[3])
+	assert.ok(!text.some(c => c[1].includes('99.00')))
+	for (const kind of ['医院','学校']) assert.equal(text.find(c => c[1] === kind)[3],314)
+	assert.ok(!text.some(c => !c[1] || c[1].includes('道路')))
 })
