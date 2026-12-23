@@ -19,9 +19,9 @@
 
 <script setup lang="uts">
 	import { ref, watch, nextTick, PropType, getCurrentInstance, onMounted } from 'vue'
-	import { Point, generateWallSegments, snapDoorToWall, drawDoor, drawCabinet, drawLegends, COLOR_CABINET, COLOR_WAREHOUSE, COLOR_NON_OPERATING_STROKE } from '../../utils/canvasUtils'
-	import { fitViewportToPoints } from '../../utils/freeCanvasUtils'
-	import { getDoorRotationHandlePos, calculateDoorScaleAndPos, calculateCabinetScaleAndPos, calculateFreeRectScaleAndPos } from '../../utils/controlUtils'
+	import { Point, generateWallSegments, snapDoorToWall, drawDoor, drawCabinet, drawLegends, COLOR_CABINET, COLOR_WAREHOUSE, COLOR_NON_OPERATING_STROKE } from '../../../utils/canvasUtils'
+	import { fitViewportToPoints } from '../../../utils/freeCanvasUtils'
+	import { getDoorRotationHandlePos, calculateDoorScaleAndPos, calculateCabinetScaleAndPos, calculateFreeRectScaleAndPos } from '../../../utils/controlUtils'
 
 	export interface Door {
 		x: number

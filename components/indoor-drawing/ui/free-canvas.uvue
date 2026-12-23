@@ -62,9 +62,9 @@
 
 <script setup lang="uts">
 	import { ref, computed, watch, PropType } from 'vue'
-	import { Record } from '../../utils/types'
-	import { Point, calculatePolygonArea, drawAreaText } from '../../utils/canvasUtils'
-	import { Viewport, SnappedGuide, getFreeViewport, fitViewportToPoints, snapFreePoint, drawSegmentLabel, isDoubleTap } from '../../utils/freeCanvasUtils'
+	import { Record } from '../../../utils/types'
+	import { Point, calculatePolygonArea, drawAreaText } from '../../../utils/canvasUtils'
+	import { Viewport, SnappedGuide, getFreeViewport, fitViewportToPoints, snapFreePoint, drawSegmentLabel, isDoubleTap } from '../../../utils/freeCanvasUtils'
 	import BaseShapeCanvas from './base-shape-canvas.uvue'
 
 	const props = defineProps({

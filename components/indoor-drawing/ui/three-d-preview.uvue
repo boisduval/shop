@@ -62,9 +62,9 @@
 
 <script setup lang="uts">
 	import { getCurrentInstance, onMounted, onUnmounted, PropType, ref } from 'vue'
-	import { Record } from '../../utils/types'
+	import { Record } from '../../../utils/types'
 	// @ts-ignore
-	import { createThreeScene, destroyThreeScene, onTouchStart, onTouchMove, onTouchEnd } from '../../utils/three-d-renderer.js'
+	import { createThreeScene, destroyThreeScene, onTouchStart, onTouchMove, onTouchEnd } from '../../../utils/three-d-renderer.js'
 
 	const props = defineProps({
 		roomData: {
