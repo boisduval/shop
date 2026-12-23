@@ -1,6 +1,6 @@
 import type { DrawingState } from './drawingState'
-import { Door, createNextShelf } from '../domain/objects'
-import { Point, generateWallSegments, snapDoorToWall } from '../domain/geometry'
+import { type Door, createNextShelf } from '../domain/objects'
+import { type Point, generateWallSegments, snapDoorToWall } from '../domain/geometry'
 
 export function createObjectService(state: DrawingState, props: { vertices: Point[] }, draw: () => void) {
 	const objects = state.objects
@@ -85,7 +85,7 @@ export function createObjectService(state: DrawingState, props: { vertices: Poin
 
 	const onVerticesChange = () => {
 		if (props.vertices.length < 3) return
-		if ((objects.doors.length === 0 && !state.isDoorDeletedByUser) || !state.isDoorManuallyPlaced) {
+		if (!state.isDoorDeletedByUser && (objects.doors.length === 0 || !state.isDoorManuallyPlaced)) {
 			initFirstDoor()
 		}
 		draw()

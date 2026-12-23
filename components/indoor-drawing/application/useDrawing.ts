@@ -1,8 +1,8 @@
 import { ref, watch } from 'vue'
-import { Record } from '../../../utils/types'
-import { DrawingResult } from '../types'
+import type { Record } from '../../../utils/types'
+import type { DrawingResult } from '../types'
 import { createCanvasCommands } from '../infrastructure/canvas/canvasCommands'
-import { getTrapezoidPreset } from '../domain/shapes'
+import { getTrapezoidPreset, isTrapezoid } from '../domain/shapes'
 
 export function useDrawing(
 	resolveCanvas: (shape: string) => ComponentPublicInstance | null,
@@ -26,8 +26,9 @@ export function useDrawing(
 		hasDeletableSelection.value = hasSelection
 	}
 
-	watch(selectedShape, (newShape) => {
-		hasDeletableSelection.value = false
+	watch(selectedShape, (newShape, oldShape) => {
+		// 三种梯形共用画布，选中状态继续由原画布维护。
+		if (!isTrapezoid(oldShape) || !isTrapezoid(newShape)) hasDeletableSelection.value = false
 		const preset = getTrapezoidPreset(newShape)
 		if (preset == null) return
 

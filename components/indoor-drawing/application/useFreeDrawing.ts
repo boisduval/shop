@@ -1,8 +1,8 @@
 import { createViewportGesture } from './viewportGesture'
 import { ref, computed } from 'vue'
-import { Point, calculatePolygonArea } from '../domain/geometry'
+import { type Point, calculatePolygonArea } from '../domain/geometry'
 import type { FreeFrame } from '../domain/frames'
-import { Viewport, SnappedGuide, getFreeViewport, fitViewportToPoints, snapFreePoint, resizeEdge, isDoubleTap } from '../domain/freeDrawing'
+import { type Viewport, type SnappedGuide, getFreeViewport, fitViewportToPoints, snapFreePoint, resizeEdge, isDoubleTap } from '../domain/freeDrawing'
 
 interface FreeCanvasActions {
 	redraw: () => void
@@ -24,11 +24,20 @@ export function useFreeDrawing(
 	const isSnapEnabled = ref(true)
 	const isExporting = ref(false)
 
-	const startTouchX = ref(0.0)
-	const startTouchY = ref(0.0)
-	const lastSideTapX = ref(0.0)
-	const lastSideTapY = ref(0.0)
-	const lastSideTapTime = ref(0.0)
+	let tapStart: Point | null = null
+	let lastTap: Point | null = null
+	let lastTapTime = 0
+
+	// 手指移出点击范围后，即使回到起点也只算拖动。
+	const cancelTapIfMoved = (x: number, y: number) => {
+		if (tapStart == null) return
+		const dx = x - tapStart.x
+		const dy = y - tapStart.y
+		if (dx * dx + dy * dy >= 25) {
+			tapStart = null
+			lastTap = null
+		}
+	}
 
 	const draggedVertexIndex = ref(-1)
 	const canvasWidth = ref(300.0)
@@ -86,7 +95,9 @@ export function useFreeDrawing(
 	})
 
 	const onTouchStart = (e : TouchEvent) => {
+		tapStart = null
 		if (isClosed.value && e.touches.length >= 2) {
+			lastTap = null
 			gesture.startPinch(e)
 			canvas.consumeTouch()
 			return
@@ -107,10 +118,10 @@ export function useFreeDrawing(
 				canvas.consumeTouch()
 				draggedVertexIndex.value = index
 				redraw()
-			} else if (canvas.hitTestObject(tx, ty)) {
-				startTouchX.value = tx
-				startTouchY.value = ty
-			} else {
+				return
+			}
+			tapStart = { x: tx, y: ty }
+			if (!canvas.hitTestObject(tx, ty)) {
 				gesture.startPan(e)
 				canvas.consumeTouch()
 			}
@@ -135,13 +146,14 @@ export function useFreeDrawing(
 	}
 
 	const onTouchMove = (e : TouchEvent) => {
-		if (isClosed.value && gesture.move(e)) return
 		if (e.touches.length === 0) return
 		const touch = e.touches[0]
 		const tx = touch.x
 		const ty = touch.y
 
 		if (isClosed.value) {
+			cancelTapIfMoved(tx, ty)
+			if (gesture.move(e)) return
 			if (draggedVertexIndex.value !== -1) {
 				const snappedVirtualPt = snapScreenPoint(tx, ty, draggedVertexIndex.value)
 				points.value[draggedVertexIndex.value] = snappedVirtualPt
@@ -158,16 +170,20 @@ export function useFreeDrawing(
 	}
 
 	const onTouchEnd = (e : TouchEvent) => {
+		// 墙边可以和物件重叠，先识别点击，再结束平移或物件手势。
+		if (tapStart != null && e.changedTouches.length > 0) {
+			const touch = e.changedTouches[0]
+			cancelTapIfMoved(touch.x, touch.y)
+			if (tapStart != null) checkEdgeTap(touch.x, touch.y)
+		}
+		tapStart = null
 		if (gesture.end(e)) return
-		const touchList = e.changedTouches
 		if (isClosed.value) {
 			if (draggedVertexIndex.value >= 0) {
 				draggedVertexIndex.value = -1
 				snappedGuide.value = null
 				publishArea()
 				redraw()
-			} else if (touchList.length > 0) {
-				checkEdgeTap(touchList[0].x, touchList[0].y)
 			}
 			return
 		}
@@ -211,10 +227,6 @@ export function useFreeDrawing(
 	}
 
 	const checkEdgeTap = (x: number, y: number) => {
-		const dx = x - startTouchX.value
-		const dy = y - startTouchY.value
-		if (dx * dx + dy * dy >= 25) return
-
 		const vp = getViewport()
 		const vertices = points.value
 		for (let i = 0; i < vertices.length; i++) {
@@ -225,10 +237,9 @@ export function useFreeDrawing(
 			if (offsetX * offsetX + offsetY * offsetY > hitRadius * hitRadius) continue
 
 			const now = Date.now()
-			const doubleTap = isDoubleTap(x, y, lastSideTapX.value, lastSideTapY.value, now, lastSideTapTime.value, 300, 10)
-			lastSideTapX.value = x
-			lastSideTapY.value = y
-			lastSideTapTime.value = doubleTap ? 0 : now
+			const doubleTap = lastTap != null && isDoubleTap(x, y, lastTap.x, lastTap.y, now, lastTapTime, 300, 10)
+			lastTap = doubleTap ? null : { x, y }
+			lastTapTime = now
 			if (!doubleTap) return
 
 			const length = Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y))
