@@ -56,10 +56,9 @@
 </template>
 
 <script setup lang="uts">
-	import { ref, computed, watch } from 'vue'
-	import { Record } from '../../utils/types'
-	import { DrawingResult } from './types'
-	import { isTrapezoid, getTrapezoidPreset } from './domain/shapes'
+	import { ref, computed } from 'vue'
+	import { useDrawing } from './application/useDrawing'
+	import { isTrapezoid } from './domain/shapes'
 	import RectCanvas from './ui/rect-canvas.uvue'
 	import TrapCanvas from './ui/trap-canvas.uvue'
 	import FreeCanvas from './ui/free-canvas.uvue'
@@ -71,92 +70,25 @@
 	const props = defineProps({ active: { type: Boolean, required: true } })
 	const emit = defineEmits(['area-change'])
 	const activeStep = computed(() : number => props.active ? 1 : 0)
-	const selectedShape = ref('rect')
-	const selectedCabinetStyle = ref('default')
-	const drawingParams = ref<Record<string, any>>({
-		rectW: 40,
-		rectH: 30,
-		trapTop: 30,
-		trapBottom: 50,
-		trapH: 30,
-		trapOffset: 10
-	})
-
 	const rectCanvasRef = ref<ComponentPublicInstance | null>(null)
 	const trapCanvasRef = ref<ComponentPublicInstance | null>(null)
 	const freeCanvasRef = ref<ComponentPublicInstance | null>(null)
-	const currentArea = ref(1200.0)
-	const hasDeletableSelection = ref(false)
-
-	const onSelectionChange = (hasSelection: boolean) => {
-		hasDeletableSelection.value = hasSelection
-	}
-
-	watch(selectedShape, (newShape) => {
-		hasDeletableSelection.value = false
-		const preset = getTrapezoidPreset(newShape)
-		if (preset == null) return
-
-		drawingParams.value['trapTop'] = preset.top
-		drawingParams.value['trapBottom'] = preset.bottom
-		drawingParams.value['trapOffset'] = preset.offset
-	})
 
 	// 模板挂载和操作分发使用相同的户型判断。每次操作时读取当前实例。
-	const getActiveCanvas = () : ComponentPublicInstance | null => {
-		const shape = selectedShape.value
+	const resolveCanvas = (shape: string) : ComponentPublicInstance | null => {
 		if (shape === 'rect') return rectCanvasRef.value
 		if (isTrapezoid(shape)) return trapCanvasRef.value
 		if (shape === 'free') return freeCanvasRef.value
 		return null
 	}
 
-	const callActiveCanvas = (method : string) => {
-		const canvas = getActiveCanvas()
-		if (canvas != null) canvas.$callMethod(method)
-	}
-
-	const handleAddDoor = () => callActiveCanvas('addDoor')
-	const handleAddShelf = () => callActiveCanvas('addShelf')
-	const handleAddNonOperating = () => callActiveCanvas('addNonOperating')
-	const handleDeleteSelected = () => callActiveCanvas('deleteSelected')
-
-	const show3dPreview = ref(false)
-	const activeRoomData = ref<Record<string, any>>({})
-
-	const open3dPreview = () => {
-		const canvas = getActiveCanvas()
-		if (canvas == null) {
-			uni.showToast({ title: '画布未准备好', icon: 'none' })
-			return
-		}
-
-		const data = canvas.$callMethod('get3dData') as Record<string, any> | null
-		if (data == null) {
-			uni.showToast({ title: '无法获取户型数据', icon: 'none' })
-			return
-		}
-
-		activeRoomData.value = data
-		show3dPreview.value = true
-	}
-
-	const onAreaUpdate = (area : number) => {
-		currentArea.value = area
-		emit('area-change', area)
-	}
-
-	const exportDrawing = (done : (result : DrawingResult) => void) => {
-		const finish = (path : string) => {
-			done({ image: path, calculatedArea: currentArea.value } as DrawingResult)
-		}
-		const canvas = getActiveCanvas()
-		if (canvas == null) {
-			finish('')
-			return
-		}
-		canvas.$callMethod('exportImage', finish)
-	}
+	const {
+		selectedShape, selectedCabinetStyle, drawingParams,
+		hasDeletableSelection, onSelectionChange, onAreaUpdate,
+		handleAddDoor, handleAddShelf, handleAddNonOperating,
+		handleDeleteSelected, open3dPreview, activeRoomData,
+		show3dPreview, exportDrawing
+	} = useDrawing(resolveCanvas, (area : number) => emit('area-change', area))
 
 	defineExpose({ exportDrawing })
 </script>
