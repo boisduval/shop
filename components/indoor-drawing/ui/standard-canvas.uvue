@@ -45,10 +45,10 @@
 		(area: number) => emit('update:area', area)
 	)
 
-	const drawRoom = (ctx: CanvasRenderingContext2D, width: number, height: number) => {
+	const drawRoom = (ctx: CanvasRenderingContext2D, width: number, height: number, wallWidth: number) => {
 		const frame = getFrame(width, height)
-		if (frame.shape === 'rect') renderRect(ctx, width, height, frame)
-		else renderTrap(ctx, width, height, frame)
+		if (frame.shape === 'rect') renderRect(ctx, width, height, frame, wallWidth)
+		else renderTrap(ctx, width, height, frame, wallWidth)
 	}
 
 	const commands = createCanvasCommands(() => baseCanvasRef.value)

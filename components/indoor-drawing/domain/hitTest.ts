@@ -1,4 +1,4 @@
-import { BOX_SIZE, HANDLE_GAP, controlBounds, getBox, boxHeightScale } from './objects'
+import { BOX_SIZE, HANDLE_GAP, DOOR_HANDLE_DISTANCE, controlBounds, getBox, boxHeightScale } from './objects'
 import type { HitResult, DrawingObjects, Selection, ObjectKind, BoxKind, InteractionAction } from './objects'
 import { getDoorRotationHandlePos } from './controls'
 
@@ -20,7 +20,7 @@ export function hitTest(objects: DrawingObjects, selected: Selection, vx: number
 	const index = selected.index
 	if (kind === 'door' && index >= 0 && index < objects.doors.length) {
 		const door = objects.doors[index]
-		const distance = door.thickness / 2 + HANDLE_GAP / zoom
+		const distance = DOOR_HANDLE_DISTANCE / zoom
 		const rotate = getDoorRotationHandlePos(door.x, door.y, door.angle, distance)
 		const drag = getDoorRotationHandlePos(door.x, door.y, door.angle, -distance)
 		if (near(rotate.x, rotate.y, 25)) return result(kind, 'rotate', index)

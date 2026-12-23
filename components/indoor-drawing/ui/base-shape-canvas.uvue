@@ -45,7 +45,7 @@
 		},
 		// 允许子组件传入一个自定义绘制函数，让不同形状组件调用本基础组件来绘图
 		drawFn: {
-			type: Function as PropType<(ctx : CanvasRenderingContext2D, width : number, height : number) => void>,
+			type: Function as PropType<(ctx : CanvasRenderingContext2D, width : number, height : number, wallWidth : number) => void>,
 			required: true
 		},
 		vertices: {

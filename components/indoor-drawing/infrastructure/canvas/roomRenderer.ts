@@ -1,12 +1,12 @@
 import type { RoomFrame } from '../../domain/frames'
 import { drawRoomOutline, drawAreaText, COLOR_TEXT } from './canvas'
 
-export function renderRect(ctx: CanvasRenderingContext2D, width: number, height: number, room: RoomFrame) {
+export function renderRect(ctx: CanvasRenderingContext2D, width: number, height: number, room: RoomFrame, wallWidth: number) {
 	const vertices = room.vertices
 	if (vertices.length < 3) return
 
 	// 1. 绘制房间背景与描边
-	drawRoomOutline(ctx, vertices)
+	drawRoomOutline(ctx, vertices, wallWidth)
 
 	const rw = room.params['rectW'] as number
 	const rh = room.params['rectH'] as number
@@ -36,12 +36,12 @@ export function renderRect(ctx: CanvasRenderingContext2D, width: number, height:
 	ctx.restore()
 }
 
-export function renderTrap(ctx: CanvasRenderingContext2D, width: number, height: number, room: RoomFrame) {
+export function renderTrap(ctx: CanvasRenderingContext2D, width: number, height: number, room: RoomFrame, wallWidth: number) {
 	const vertices = room.vertices
 	if (vertices.length < 3) return
 
 	// 1. 绘制房间背景与描边
-	drawRoomOutline(ctx, vertices)
+	drawRoomOutline(ctx, vertices, wallWidth)
 
 	// 3. 绘制标注文本
 	ctx.fillStyle = COLOR_TEXT

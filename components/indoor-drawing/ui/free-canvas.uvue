@@ -110,10 +110,10 @@
 		onTouchStart, onTouchMove, onTouchEnd, redraw, freeFrame, canvasWidth, canvasHeight
 	} = useFreeDrawing(commands.redraw, (area: number) => emit('update:area', area), requestLength)
 
-	const drawFree = (ctx: CanvasRenderingContext2D, width: number, height: number) => {
+	const drawFree = (ctx: CanvasRenderingContext2D, width: number, height: number, wallWidth: number) => {
 		canvasWidth.value = width
 		canvasHeight.value = height
-		renderFree(ctx, width, height, freeFrame())
+		renderFree(ctx, width, height, freeFrame(), wallWidth)
 	}
 
 	const drawFreeLabels = (ctx: CanvasRenderingContext2D, width: number, height: number) => {

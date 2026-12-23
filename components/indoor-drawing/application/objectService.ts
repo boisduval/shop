@@ -54,7 +54,7 @@ export function createObjectService(state: DrawingState, props: { vertices: Poin
 				angle = snap.angle
 			}
 		}
-		return { x, y, angle, width: 40, thickness: 6 } as Door
+		return { x, y, angle, width: 40 } as Door
 	}
 
 	const initFirstDoor = () => {

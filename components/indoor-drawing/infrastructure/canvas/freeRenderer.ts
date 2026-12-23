@@ -1,40 +1,18 @@
 import type { Point } from '../../domain/geometry'
 import { pointDistance } from '../../domain/viewport'
 import type { FreeFrame } from '../../domain/frames'
-import { drawAreaText, drawSegmentLabel } from './canvas'
+import { drawAreaText, drawRoomOutline, drawSegmentLabel } from './canvas'
 
 // 使用屏幕逻辑像素，避免小户型自动放大后墙线和标注过粗。
-const WALL_WIDTH = 3.5
 const PREVIEW_WIDTH = 2
 
-export function renderFree(ctx: CanvasRenderingContext2D, width: number, height: number, frame: FreeFrame) {
+export function renderFree(ctx: CanvasRenderingContext2D, width: number, height: number, frame: FreeFrame, wallWidth: number) {
 	if (frame.points.length === 0) return
 
 	// 1. Draw polygon (Fill and walls)
 	ctx.save()
 	if (frame.isClosed) {
-		// Closed room fill
-		ctx.fillStyle = '#EAEAEA'
-		ctx.beginPath()
-		ctx.moveTo(frame.points[0].x, frame.points[0].y)
-		for (let i = 1; i < frame.points.length; i++) {
-			ctx.lineTo(frame.points[i].x, frame.points[i].y)
-		}
-		ctx.closePath()
-		ctx.fill()
-
-		// Closed room walls
-		ctx.strokeStyle = '#8A8A8A'
-		ctx.lineWidth = WALL_WIDTH / frame.viewport.zoom
-		ctx.lineJoin = 'round'
-		ctx.lineCap = 'round'
-		ctx.beginPath()
-		ctx.moveTo(frame.points[0].x, frame.points[0].y)
-		for (let i = 1; i < frame.points.length; i++) {
-			ctx.lineTo(frame.points[i].x, frame.points[i].y)
-		}
-		ctx.closePath()
-		ctx.stroke()
+		drawRoomOutline(ctx, frame.points, wallWidth)
 	} else {
 		// Ordinary blue line path
 		ctx.strokeStyle = '#3B66F5'

@@ -124,3 +124,36 @@ test('自由画布的顶点优先于物件，物件拖动不会平移视口', ()
 	interaction.onTouchEnd({ touches: [], changedTouches: [] })
 	assert.equal(state.interaction, null)
 })
+
+test('所有户型的门和墙在缩放后等厚，门长度仍随视口缩放', async t => {
+	const { renderScene } = await import('../components/indoor-drawing/infrastructure/canvas/renderer.ts')
+	const { renderRect, renderTrap } = await import('../components/indoor-drawing/infrastructure/canvas/roomRenderer.ts')
+	const { renderFree } = await import('../components/indoor-drawing/infrastructure/canvas/freeRenderer.ts')
+	const { WALL_WIDTH, DOOR_HANDLE_DISTANCE } = await import('../components/indoor-drawing/domain/objects.ts')
+	const { hitTest } = await import('../components/indoor-drawing/domain/hitTest.ts')
+	globalThis.uni = { getWindowInfo: () => ({ pixelRatio: 2 }) }
+	t.after(() => { delete globalThis.uni })
+	const scene = createDrawingState()
+	scene.objects.doors.push({ x: 100, y: 0, width: 40, angle: 0 })
+	const params = { rectW: 40, rectH: 30, trapTop: 30, trapBottom: 50, trapOffset: 10, trapH: 30 }
+
+	for (const shape of ['rect', 'trap', 'rightTrap', 'invTrap', 'free']) {
+		const render = shape === 'free' ? renderFree : shape === 'rect' ? renderRect : renderTrap
+		const frame = { shape, params, scale: 4, area: 1200, vertices: square(), points: square(), isClosed: true }
+		for (const zoom of [0.25, 1, 1.55, 2, 4]) {
+			let wall, door
+			const ctx = new Proxy({
+				canvas: { offsetWidth: 360, offsetHeight: 300 },
+				stroke() { wall ??= this.lineWidth * zoom },
+				fillRect(x, y, width, height) { door ??= { width: width * zoom, height: height * zoom } }
+			}, { get: (target, key) => target[key] ?? (() => {}) })
+			const drawFn = (ctx, w, h, thickness) => render(ctx, w, h, frame, thickness)
+			renderScene(ctx, { drawFn, isClosed: true, freeViewport: shape === 'free' }, scene, { zoom, panX: 0, panY: 0 })
+			assert.ok(Math.abs(wall - WALL_WIDTH) < 1e-8, shape)
+			assert.deepEqual(door, { width: 40 * zoom, height: wall }, shape)
+			const selected = { kind: 'door', index: 0 }
+			const hit = hitTest(scene.objects, selected, 100, -DOOR_HANDLE_DISTANCE / zoom, zoom)
+			assert.equal(hit.action, 'rotate')
+		}
+	}
+})

@@ -1,12 +1,12 @@
 import { drawDoor, drawCabinet, drawLegends } from './canvas'
 import type { Viewport } from '../../domain/viewport'
-import { boxHeightScale, type BoxKind, BoxObject, DrawingObjects, HitResult, Selection } from '../../domain/objects'
+import { WALL_WIDTH, boxHeightScale, type BoxKind, type BoxObject, type DrawingObjects, type HitResult, type Selection } from '../../domain/objects'
 
-type DrawLayer = (ctx: CanvasRenderingContext2D, width: number, height: number) => void
+type DrawLayer = (ctx: CanvasRenderingContext2D, width: number, height: number, wallWidth: number) => void
 
 export interface CanvasLayers {
 	drawFn: DrawLayer
-	drawLabelsFn?: DrawLayer
+	drawLabelsFn?: (ctx: CanvasRenderingContext2D, width: number, height: number) => void
 	isClosed: boolean
 	freeViewport: boolean
 	cabinetStyle: string
@@ -26,7 +26,8 @@ export function renderScene(ctx: CanvasRenderingContext2D, props: CanvasLayers, 
 	ctx.translate(viewport.panX, viewport.panY)
 	ctx.scale(viewport.zoom, viewport.zoom)
 	// 传递 css 逻辑宽高，而不是乘以 dpr 后的物理像素宽高
-	props.drawFn(ctx, canvas.offsetWidth, canvas.offsetHeight)
+	const wallWidth = WALL_WIDTH / viewport.zoom
+	props.drawFn(ctx, canvas.offsetWidth, canvas.offsetHeight, wallWidth)
 
 	if (props.isClosed) {
 		const { objects, selection, interaction } = scene
@@ -45,7 +46,7 @@ export function renderScene(ctx: CanvasRenderingContext2D, props: CanvasLayers, 
 		for (let i = 0; i < objects.doors.length; i++) {
 			const door = objects.doors[i]
 			const action = interaction?.kind === 'door' && interaction.index === i ? interaction.action : ''
-			drawDoor(ctx, door.x, door.y, door.angle, door.width, door.thickness,
+			drawDoor(ctx, door.x, door.y, door.angle, door.width, wallWidth,
 				action === 'drag', action === 'rotate', selection.kind === 'door' && selection.index === i, viewport.zoom)
 		}
 	}

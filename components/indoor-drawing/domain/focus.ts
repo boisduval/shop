@@ -1,6 +1,9 @@
 import type { Point } from './geometry'
 import { BOX_SIZE, SHELF_SIZE, boxHeightScale, BoxObject, DrawingObjects } from './objects'
 
+// 回焦在计算缩放之前执行，保留原有的门包围盒，避免缩放改变回焦范围。
+const DOOR_FOCUS_HEIGHT = 6
+
 export function getFocusPoints(vertices: Point[], objects: DrawingObjects): Point[] {
 	const result : Point[] = []
 	for (let i = 0; i < vertices.length; i++) result.push(vertices[i])
@@ -19,7 +22,7 @@ export function getFocusPoints(vertices: Point[], objects: DrawingObjects): Poin
 	}
 	for (let i = 0; i < objects.doors.length; i++) {
 		const door = objects.doors[i]
-		addRotatedBox(door.x, door.y, door.width, door.thickness, door.angle)
+		addRotatedBox(door.x, door.y, door.width, DOOR_FOCUS_HEIGHT, door.angle)
 	}
 	const addBox = (box: BoxObject, size: { width: number, height: number }) => {
 		addRotatedBox(box.x, box.y, size.width * box.scale, size.height * boxHeightScale(box), box.angle)

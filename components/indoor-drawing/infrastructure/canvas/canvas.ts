@@ -1,5 +1,5 @@
-import { type BoxKind, BOX_SIZE, HANDLE_GAP, controlBounds } from '../../domain/objects'
-import { Point } from '../../domain/geometry'
+import { type BoxKind, BOX_SIZE, HANDLE_GAP, DOOR_HANDLE_DISTANCE, controlBounds } from '../../domain/objects'
+import type { Point } from '../../domain/geometry'
 import { renderControlIcon } from './controlIcon'
 
 // 颜色常量定义
@@ -15,9 +15,6 @@ const COLOR_DOOR = objectStyles.door.color
 export const COLOR_TEXT = '#64748B'
 export const COLOR_WALL_FILL = '#EAEAEA'
 export const COLOR_WALL_STROKE = '#8A8A8A'
-
-// 尺寸常量定义
-export const WALL_STROKE_WIDTH = 6.0
 
 // 柜体、货架和区域共用绘制顺序及操作手柄。
 export function drawCabinet(
@@ -288,14 +285,14 @@ export function drawDoor(
 		ctx.lineWidth = 1
 		ctx.beginPath()
 		ctx.moveTo(0, -halfH)
-		ctx.lineTo(0, -halfH - HANDLE_GAP)
+		ctx.lineTo(0, -DOOR_HANDLE_DISTANCE)
 		ctx.moveTo(0, halfH)
-		ctx.lineTo(0, halfH + HANDLE_GAP)
+		ctx.lineTo(0, DOOR_HANDLE_DISTANCE)
 		ctx.stroke()
 
 		// 2. 绘制旋转和移动按钮 (固定偏移)
-		renderControlIcon(ctx, 0, halfH + HANDLE_GAP, 'drag', COLOR_DOOR)
-		renderControlIcon(ctx, 0, -halfH - HANDLE_GAP, 'rotate', COLOR_DOOR)
+		renderControlIcon(ctx, 0, DOOR_HANDLE_DISTANCE, 'drag', COLOR_DOOR)
+		renderControlIcon(ctx, 0, -DOOR_HANDLE_DISTANCE, 'rotate', COLOR_DOOR)
 
 		// 3. 绘制左右两端拉伸手柄 (固定 5 屏幕像素)
 		ctx.fillStyle = '#FFFFFF'
@@ -330,7 +327,8 @@ export function drawAreaText(
  */
 export function drawRoomOutline(
 	ctx: CanvasRenderingContext2D,
-	vertices: Point[]
+	vertices: Point[],
+	wallWidth: number
 ) {
 	if (vertices.length < 3) return
 
@@ -346,14 +344,8 @@ export function drawRoomOutline(
 
 	// 绘制墙线描边
 	ctx.strokeStyle = COLOR_WALL_STROKE
-	ctx.lineWidth = WALL_STROKE_WIDTH
+	ctx.lineWidth = wallWidth
 	ctx.lineJoin = 'round'
-	ctx.beginPath()
-	ctx.moveTo(vertices[0].x, vertices[0].y)
-	for (let i = 1; i < vertices.length; i++) {
-		ctx.lineTo(vertices[i].x, vertices[i].y)
-	}
-	ctx.closePath()
 	ctx.stroke()
 }
 

@@ -3,6 +3,10 @@ export const SHELF_SIZE = { width: 19, height: 26 }
 export const BOX_SIZE = { width: 45, height: 30 }
 export const HANDLE_GAP = 30
 
+// 墙线与门共用屏幕厚度，门的长度仍按户型坐标缩放。
+export const WALL_WIDTH = 3.5
+export const DOOR_HANDLE_DISTANCE = WALL_WIDTH / 2 + HANDLE_GAP
+
 export type BoxKind = 'cabinet' | 'warehouse' | 'shelf' | 'nonOperating'
 export type ObjectKind = BoxKind | 'door'
 export type InteractionAction = 'drag' | 'rotate' | 'scale'
@@ -22,7 +26,6 @@ export interface Door {
 	y: number
 	angle: number
 	width: number
-	thickness: number
 }
 
 export interface BoxObject {
