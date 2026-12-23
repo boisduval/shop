@@ -1,4 +1,5 @@
 import { renderControlIcon } from './controlUtils'
+import { isTrapezoid } from './indoor/shapes'
 import { Record } from './types'
 
 
@@ -444,7 +445,7 @@ export function getCanvasScale(
 		const scaleX = (canvasWidth - padding * 2) / rw
 		const scaleY = (canvasHeight - padding * 2) / rh
 		return Math.min(scaleX, scaleY)
-	} else if (shapeType === 'trap' || shapeType === 'rightTrap' || shapeType === 'invTrap') {
+	} else if (isTrapezoid(shapeType)) {
 		const tt = params['trapTop'] as number
 		const tb = params['trapBottom'] as number
 		const th = params['trapH'] as number
@@ -484,7 +485,7 @@ export function getRoomVertices(
 		vertices.push({ x: x0 + sw, y: y0 } as Point)
 		vertices.push({ x: x0 + sw, y: y0 + sh } as Point)
 		vertices.push({ x: x0, y: y0 + sh } as Point)
-	} else if (shapeType === 'trap' || shapeType === 'rightTrap' || shapeType === 'invTrap') {
+	} else if (isTrapezoid(shapeType)) {
 		const tt = params['trapTop'] as number
 		const tb = params['trapBottom'] as number
 		const th = params['trapH'] as number

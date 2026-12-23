@@ -19,7 +19,7 @@
 		</view>
 
 		<!-- 梯形房间参数面板 -->
-		<view v-if="shapeType === 'trap' || shapeType === 'rightTrap' || shapeType === 'invTrap'" class="param-group">
+		<view v-if="isTrapezoid(shapeType)" class="param-group">
 			<!-- 位置调节滑块 (Slider) (独立于输入卡片) -->
 			<view v-if="shapeType !== 'rightTrap'" class="slider-container mb-4">
 				<text class="slider-label">位置调节</text>
@@ -57,6 +57,7 @@
 
 <script setup lang="uts">
 	import { PropType } from 'vue'
+	import { isTrapezoid } from '../../utils/indoor/shapes'
 	import { Record } from '../../utils/types'
 
 	const props = defineProps({

@@ -20,6 +20,7 @@
 <script setup lang="uts">
 	import { ref, watch, nextTick, PropType, getCurrentInstance, onMounted } from 'vue'
 	import { Point, generateWallSegments, snapDoorToWall, drawDoor, drawCabinet, drawLegends, COLOR_CABINET, COLOR_WAREHOUSE, COLOR_NON_OPERATING_STROKE } from '../../utils/canvasUtils'
+	import { Shelf, createNextShelf } from '../../utils/indoor/shelves'
 	import { fitViewportToPoints } from '../../utils/freeCanvasUtils'
 	import { getDoorRotationHandlePos, calculateDoorScaleAndPos, calculateCabinetScaleAndPos, calculateFreeRectScaleAndPos } from '../../utils/controlUtils'
 
@@ -29,13 +30,6 @@
 		angle: number
 		width: number
 		thickness: number
-	}
-
-	export interface Shelf {
-		x: number
-		y: number
-		angle: number
-		scale: number
 	}
 
 	const props = defineProps({
@@ -994,26 +988,8 @@
 
 	const handleAddShelf = () => {
 		const bounds = getObjectBounds()
-		// 首个货架使用默认位置；后续沿用上一个货架的大小和角度，放在其右侧并留出间隔
 		const lastShelf = shelves.value.length > 0 ? shelves.value[shelves.value.length - 1] : null
-		let x = bounds.maxX - 35.0
-		let y = bounds.minY + 75.0
-		let angle = 0.0
-		let scale = 1.35
-		if (lastShelf != null) {
-			angle = lastShelf.angle
-			scale = lastShelf.scale
-			// 按旋转后的外接宽度计算水平间距，避免旋转后仍相互重叠
-			const width = (19.0 * Math.abs(Math.cos(angle)) + 26.0 * Math.abs(Math.sin(angle))) * scale
-			x = lastShelf.x + width + 12.0
-			y = lastShelf.y
-		}
-		shelves.value.push({
-			x: x,
-			y: y,
-			angle: angle,
-			scale: scale
-		} as Shelf)
+		shelves.value.push(createNextShelf(bounds.maxX, bounds.minY, lastShelf))
 		activeShelfIndex.value = shelves.value.length - 1
 		activeObjectType.value = 'shelf'
 		draw()
