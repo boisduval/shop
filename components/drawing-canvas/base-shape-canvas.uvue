@@ -400,7 +400,7 @@
 	}
 
 	onMounted(() => {
-		if (props.activeStep === 1) {
+		if (props.activeStep === 0) {
 			setTimeout(() => {
 				initContext()
 			}, 150)
@@ -408,7 +408,7 @@
 	})
 
 	watch(() => props.activeStep, (newStep) => {
-		if (newStep === 1) {
+		if (newStep === 0) {
 			setTimeout(() => {
 				initContext()
 			}, 150)

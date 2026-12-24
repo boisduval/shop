@@ -4,17 +4,17 @@
 		<image class="bg-image" src="https://gitee.com/wafaa/my-assets/raw/main/bg.png" mode="aspectFill"></image>
 
 		<!-- 头部区域 (AppHeader) -->
-		<app-header :active-step="activeStep" :selected-template="selectedTemplateName" :steps="steps"></app-header>
+		<app-header :active-step="activeStep" :selected-template="activeStep === 0 ? '' : selectedTemplateName" :steps="steps"></app-header>
 
-		<!-- 步骤 1 的非滚动 Canvas 画布区域 (参考官方示例，放在滚动区域外) -->
-		<view v-show="activeStep === 1 && selectedShape !== 'free' && !show3dPreview"
+		<!-- 步骤 0 的非滚动 Canvas 画布区域 (参考官方示例，放在滚动区域外) -->
+		<view v-show="activeStep === 0 && selectedShape !== 'free' && !show3dPreview"
 			class="preview-container preview-container-edit grid-bg">
 			<rect-canvas ref="rectCanvasRef" v-if="selectedShape === 'rect'" :cabinet-style="selectedCabinetStyle"
 				:params="drawingParams" :active-step="activeStep" @update:area="onAreaUpdate" @selection-change="onSelectionChange"></rect-canvas>
 			<trap-canvas ref="trapCanvasRef" v-if="selectedShape === 'trap' || selectedShape === 'rightTrap' || selectedShape === 'invTrap'" :shape-type="selectedShape" :cabinet-style="selectedCabinetStyle"
 				:params="drawingParams" :active-step="activeStep" @update:area="onAreaUpdate" @selection-change="onSelectionChange"></trap-canvas>
 		</view>
-		<view v-show="activeStep === 1 && selectedShape === 'free' && !show3dPreview"
+		<view v-show="activeStep === 0 && selectedShape === 'free' && !show3dPreview"
 			class="preview-container preview-container-free-wrapper">
 			<free-canvas ref="freeCanvasRef" v-if="selectedShape === 'free'" :cabinet-style="selectedCabinetStyle"
 				:params="drawingParams" :active-step="activeStep" @update:area="onAreaUpdate" @selection-change="onSelectionChange"></free-canvas>
@@ -28,15 +28,8 @@
 		<scroll-view class="content-scroll" :scroll-y="true">
 			<view class="content-inner">
 
-				<!-- 步骤 0：选择模板 -->
+				<!-- 步骤 0：参数输入与配置区 -->
 				<view v-show="activeStep === 0" class="step-content">
-					<view>
-						<template-selector v-model="selectedTemplateId" :templates="templatesList"></template-selector>
-					</view>
-				</view>
-
-				<!-- 步骤 1：参数输入与配置区 -->
-				<view v-show="activeStep === 1" class="step-content">
 					<!-- 3D 预览与大门操作按钮行 -->
 					<view class="action-btn-row">
 						<button class="btn-action-item btn-add-door" @tap="handleAddDoor">
@@ -57,6 +50,13 @@
 						<cabinet-style-selector v-model="selectedCabinetStyle"></cabinet-style-selector>
 					</view>
 					<drawing-param-panel :shapeType="selectedShape" v-model="drawingParams"></drawing-param-panel>
+				</view>
+
+				<!-- 步骤 1：选择模板 -->
+				<view v-show="activeStep === 1" class="step-content">
+					<view>
+						<template-selector v-model="selectedTemplateId" :templates="templatesList"></template-selector>
+					</view>
 				</view>
 
 				<!-- 步骤 2：填写表单 -->
@@ -88,7 +88,7 @@
 	import FreeCanvas from '../../components/drawing-canvas/free-canvas.uvue'
 	import ThreeDPreview from '../../components/three-d-preview/three-d-preview.uvue'
 
-	const steps = ['选择模板', '绘制平面图', '填写表单']
+	const steps = ['绘制平面图', '选择模板', '填写表单']
 	const activeStep = ref(0)
 	const selectedTemplateId = ref(templatesList[0].id)
 	const selectedShape = ref('rect')
@@ -237,7 +237,7 @@
 	}
 
 	const nextStep = () => {
-		if (activeStep.value === 1) {
+		if (activeStep.value === 0) {
 			uni.showLoading({
 				title: '生成平面图中...'
 			})

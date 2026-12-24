@@ -12,7 +12,7 @@
 					<view class="menu-card" @tap="goIndoor">
 						<view class="menu-info">
 							<text class="menu-title">室内绘图</text>
-							<text class="menu-desc">绘制室内平面布局</text>
+							<text class="menu-desc">绘制经营场所图</text>
 						</view>
 						<image class="card-image" src="https://gitee.com/wafaa/my-assets/raw/main/card-indoor.png" mode="aspectFit"></image>
 					</view>
@@ -20,7 +20,7 @@
 					<view class="menu-card" @tap="goOutdoor">
 						<view class="menu-info">
 							<text class="menu-title">室外绘图</text>
-							<text class="menu-desc">绘制室外场地布局</text>
+							<text class="menu-desc">绘制经营场所图</text>
 						</view>
 						<image class="card-image" src="https://gitee.com/wafaa/my-assets/raw/main/card-outdoor.png" mode="aspectFit"></image>
 					</view>
