@@ -1,6 +1,6 @@
 # 室内绘图架构与维护指南
 
-> 对应代码版本 `dac59e2`，P0 与 P1 优化完成后。范围为室内勘验页面与 `components/indoor-drawing/`，不涉及室外绘图。
+> 对应代码版本 `e402c92`。范围为室内勘验页面与 `components/indoor-drawing/`，不涉及室外绘图。
 
 页面只管理勘验流程。绘图组件负责户型、物件、交互、二维绘制和 3D 预览。**新增绘图能力时，优先在组件内部完成。** 只有页面需要新的输入、通知或导出结果时，才调整公开接口。
 
@@ -101,7 +101,7 @@ components/indoor-drawing/
 │   ├── geometry.ts                          多边形面积、墙段、门吸附
 │   ├── freeDrawing.ts                       自由绘图视口、点吸附、双击判断、修改边长
 │   ├── viewport.ts                          规则和自由画布共用的回焦、缩放、平移计算
-│   ├── objects.ts                           物件类型、选择与命中结果、尺寸及货架摆放
+│   ├── objects.ts                           物件类型、选择与命中结果、门墙尺寸及货架摆放
 │   ├── hitTest.ts                           只读命中查询
 │   ├── controls.ts                          控制手柄对应的尺寸与位置变换
 │   ├── focus.ts                             收集房间及物件的回焦范围
@@ -109,10 +109,10 @@ components/indoor-drawing/
 └── infrastructure/
     ├── canvas/
     │   ├── canvasCommands.ts                按需读取组件实例并调用内部方法
-    │   ├── renderer.ts                      组合房间、物件、标注和图例
+    │   ├── renderer.ts                      计算门墙共用厚度，组合房间、物件、标注和图例
     │   ├── roomRenderer.ts                  矩形与梯形轮廓、尺寸和面积
     │   ├── freeRenderer.ts                  自由轮廓、顶点、辅助线和标注
-    │   ├── canvas.ts                        共用 Canvas 绘制函数、物件名称与颜色
+    │   ├── canvas.ts                        共用房间轮廓、大门、标注等绘制函数及物件样式
     │   └── controlIcon.ts                   操作手柄图标
     ├── export/imageExporter.ts              查询画布节点并生成 PNG 临时文件
     └── three/
@@ -216,6 +216,27 @@ sequenceDiagram
 
 适配器保留像素坐标，同时输出多门、多货架数组与首扇门、首个货架的兼容字段。调整模型数据时先核对渲染器的读取逻辑。新增二维物件不会自动出现在 3D 场景。
 
+### 5.7 五种户型如何保持门墙等厚
+
+**调整所有二维画布的门墙厚度，只改 `domain/objects.ts` 的 `WALL_WIDTH`。** 当前值为 3.5 个屏幕逻辑像素。矩形、三种梯形和闭合后的自由户型共用这一配置。门对象只保存位置、角度和门长 `width`，不再单独保存厚度。
+
+```text
+renderScene 每帧计算 wallWidth = WALL_WIDTH / viewport.zoom
+├── drawFn(ctx, width, height, wallWidth)
+│   ├── renderRect / renderTrap → drawRoomOutline
+│   └── renderFree（闭合后）    → drawRoomOutline
+└── drawDoor 使用同一份 wallWidth
+```
+
+画布已经应用视口缩放。以放大 2 倍为例，渲染器传入 1.75 个画布单位，屏幕上的门和墙都显示为 3.5 个逻辑像素。门长随户型同比缩放。新增户型时，直接把 `drawFn` 的第四个参数传给 `drawRoomOutline`，避免重复换算。
+
+| 关联项 | 当前规则 |
+| --- | --- |
+| 移动和旋转手柄 | `DOOR_HANDLE_DISTANCE = WALL_WIDTH / 2 + HANDLE_GAP`。绘制时使用屏幕距离，`hitTest.ts` 除以缩放倍数后在画布坐标中判断命中 |
+| 回焦范围 | `focus.ts` 中的 `DOOR_FOCUS_HEIGHT = 6` 只用于计算门的包围盒，保持原有回焦范围，不参与绘制 |
+| 自由绘制预览 | 未闭合的蓝色线段和拖动虚线由 `freeRenderer.ts` 的 `PREVIEW_WIDTH` 控制，固定为 2 个逻辑像素 |
+| 自由绘制边长 | `renderFreeLabels` 抵消视口缩放并保留平移，`drawSegmentLabel` 使用 10px 常规字重和紧凑白底。规则户型保留各自的尺寸标注样式 |
+
 ## 6. 后续扩展从哪里开始
 
 | 需求 | 优先修改 | 联动检查 |
@@ -224,7 +245,8 @@ sequenceDiagram
 | 增加全新规则户型 | `roomLayout.ts`、`useRoom.ts`、`roomRenderer.ts` | 选择器、参数、模板挂载、`resolveCanvas`、面积和导出 |
 | 增加物件 | `objects.ts`、`drawingState.ts`、`objectService.ts` | 工具栏、命令、命中、手柄、绘制、回焦、删除及 3D 适配 |
 | 调整吸附或边长 | `geometry.ts`、`freeDrawing.ts` | 不同缩放下的触摸范围、闭合判断、面积及撤销 |
-| 修改标注和图例 | `roomRenderer.ts`、`freeRenderer.ts`、`renderer.ts` | 绘制顺序、重叠、缩放、导出结果 |
+| 修改门墙厚度 | `domain/objects.ts` 的 `WALL_WIDTH` | 五种户型的门墙接缝、缩放、手柄命中和导出，详见第 5.7 节 |
+| 修改标注和图例 | `roomRenderer.ts`、`freeRenderer.ts`、`canvas.ts` | 绘制顺序、重叠、缩放、导出结果 |
 | 修改导出分辨率 | `imageExporter.ts` | 节点尺寸、设备像素比、图片清晰度和内存 |
 | 修改表单或报告 | `pages/index/index.uvue`、`utils/exportUtils.ts` | 面积与图片回填、空路径和返回编辑 |
 
@@ -243,9 +265,14 @@ $env:HBUILDERX_HOME = "C:\Tools\HBuilderX"
 node --test tests/indoor.test.mjs tests/indoor.integration.mjs
 ```
 
-仓库测试覆盖梯形预设、货架摆放、门吸附、命令引用切换、3D 兼容字段、视口、手柄、边长、双指转单指、删除默认门后修改尺寸、梯形切换和触摸优先级。以下流程还需使用 HBuilderX 编译微信小程序，在开发者工具或真机中验证。
+仓库测试覆盖梯形预设、货架摆放、门吸附、命令引用切换、3D 兼容字段、视口、手柄、边长、双指转单指、删除默认门后修改尺寸、梯形切换和触摸优先级。
+
+门墙专项集成测试遍历五种户型和 0.25、1、1.55、2、4 倍缩放，检查门墙等厚、门长随视口缩放及旋转手柄命中。
+
+使用 HBuilderX 编译微信小程序后，在开发者工具或真机中完成以下检查。
 
 - [ ] 首次进入绘图，不触摸即可看到完整矩形、物件和标注。默认 40 m × 30 m，面积 1200 ㎡。
+- [ ] 将门拖到水平墙和斜墙，缩放后检查门墙接缝是否齐平、手柄能否准确操作。对照导出图片，确认门墙等厚，边长标注仍在墙边中点。
 - [ ] 切换五种户型。三种梯形之间保留输入高度，跨画布切换时工具栏指向当前实例。
 - [ ] 增删、拖动、旋转和缩放物件，检查门吸附、选中手柄、回焦范围及删除按钮状态。
 - [ ] 自由绘制检查吸附、自动和手动闭合、顶点拖动、修改边长、撤销、清空及双指转单指。
