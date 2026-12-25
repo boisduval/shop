@@ -10,7 +10,7 @@ export function formatDistance(input: string): string | null {
 }
 type Segment = { from: Point, to: Point, label: Point, name: string, junction?: Point }
 const asphalt = '#50657e'
-export const roadTypes = ['十字路口', '阶梯弯', 'T 路口', 'L 形弯', '斜向分叉']
+export const roadTypes = ['十字路口', '阶梯弯', 'T 路口', 'L 形弯', '斜向分叉', '直线道路']
 
 function line(x: number, y: number, endX: number, endY: number, cx: number, cy: number, name: string = ''): Segment {
 	return { from: { x, y }, to: { x: endX, y: endY }, label: { x: cx, y: cy }, name }
@@ -26,6 +26,7 @@ export function makeRoad(type: number): Segment[] {
 		case 2: return [{ ...line(-20,180,420,180,85,180), junction:{x:200,y:180} }, line(200,180,200,420,200,310)]
 		case 3: return [line(130,-20,130,300,130,152), line(130,300,420,300,275,300)]
 		case 4: return [line(180,-20,180,200,180,90), line(180,200,420,390,290,287)]
+		case 5: return [line(200,-20,200,420,200,200)]
 		default: return [{ ...line(200,-20,200,420,200,85), junction:{x:200,y:200} }, line(-20,200,420,200,85,200)]
 	}
 }

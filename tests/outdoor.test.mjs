@@ -37,7 +37,19 @@ test('compass and coordinates stay at top left when a road crosses them', () => 
 	assert.equal(calls.filter(c => c[1] === coords).length,1)
 })
 
-test('rotation and screen-axis flips preserve editable segments on all five roads', () => {
+test('straight road starts vertical and spans the canvas after rotation', () => {
+	const source = makeRoad(roadTypes.indexOf('直线道路'))
+	assert.equal(source.length, 1)
+	const vertical = transformRoad(source,0,false,false)
+	const horizontal = transformRoad(source,90,false,false)
+	for (const edge of [0,400]) {
+		assert.equal(roadAt({x:200,y:edge},vertical),0)
+		assert.equal(roadAt({x:edge,y:200},vertical),-1)
+		assert.equal(roadAt({x:edge,y:200},horizontal),0)
+	}
+})
+
+test('rotation and screen-axis flips preserve editable segments on all roads', () => {
 	for (const type of roadTypes.keys()) {
 		const source = makeRoad(type)
 		source[0].name = '长安街'
@@ -92,8 +104,8 @@ test('selection scales around the marker center and export keeps normal size', (
 	assert.equal(calls.filter(([key]) => key === 'arc').length, 1)
 })
 
-test('all five roads have independently editable, hittable segments', () => {
-	assert.equal(roadTypes.length, 5)
+test('all roads have independently editable, hittable segments', () => {
+	assert.equal(roadTypes.length, 6)
 	for (const type of roadTypes.keys()) {
 		const road = makeRoad(type)
 		road.forEach((segment, i) => {
