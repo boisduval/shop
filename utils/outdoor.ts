@@ -1,5 +1,5 @@
 type Point = { x: number, y: number }
-export type Marker = Point & { kind: string, name: string, distance: string }
+export type Marker = Point & { kind: string, name: string, distance: string, entranceDistance?: string }
 
 export function formatDistance(input: string): string | null {
 	const value = input.trim()
@@ -94,7 +94,13 @@ function roadClearance(b: Box, s: Segment) {
 const compass = { x:76,y:42,w:140,h:72 }
 
 function intervalText(m: Marker) {
+	if (m.kind == '学校' && m.entranceDistance) return '进出通道口距离被勘验店铺'+m.entranceDistance+'米'
 	return m.kind == '被勘验店铺' && m.distance ? '与周边最近零售点间距'+m.distance+'米' : ''
+}
+
+function calloutMarkers(markers: Marker[]) {
+	const shops = markers.filter(m => m.kind == '附近店铺' || m.kind == '被勘验店铺')
+	return shops.concat(markers.filter(m => m.kind == '学校' && !!m.entranceDistance))
 }
 
 function pointerAnchor(label: Box, marker: Point): Point {
@@ -107,21 +113,30 @@ function pointerAnchor(label: Box, marker: Point): Point {
 	}
 }
 
-// Reserve space for every icon before placing callouts. Prefer short leaders on open ground.
-export function layout(markers: Marker[], road: Segment[]) {
+export function dragPosition(x: number, y: number): Point {
+	return { x:Math.max(16,Math.min(384,Math.round(x))), y:Math.max(16,Math.min(384,Math.round(y))) }
+}
+
+function markerBox(m: Marker): Box {
+	if (m.kind == '医院' || m.kind == '学校') {
+		return { x:m.x,y:m.y+(m.y>359 ? -11 : 11),w:46,h:60 }
+	}
+	return { x:m.x,y:m.y,w:30,h:30 }
+}
+
+// Manual positions always win. Automatic placement still prefers a clear layout.
+export function layout(markers: Marker[], road: Segment[], allowOverlap = false) {
 	const occupied: Box[] = [compass]
 	const labels: Box[] = []
 	for (const m of markers) {
-		const isFacility = m.kind == '医院' || m.kind == '学校'
-		const box = isFacility ? { x:m.x,y:m.y+11,w:46,h:60 } : { x:m.x,y:m.y,w:30,h:30 }
-		if (box.y+box.h/2 > 400) return null
-		if (occupied.some(b => overlaps(b,box))) return null
+		const box = markerBox(m)
+		if (!allowOverlap && occupied.some(b => overlaps(b,box))) return null
 		occupied.push(box)
 	}
-	for (const m of markers) {
-		if (m.kind != '附近店铺' && m.kind != '被勘验店铺') continue
+	for (const m of calloutMarkers(markers)) {
 		const interval = intervalText(m)
-		const w = Math.min(200, Math.max(64, 12 + Math.max(12*m.name.length,11*interval.length)))
+		const w = m.kind == '学校' ? Math.min(250,12+11*interval.length)
+			: Math.min(200, Math.max(64, 12 + Math.max(12*m.name.length,11*interval.length)))
 		const h = m.kind == '被勘验店铺' ? 36 : 26
 		let chosen: Box | null = null
 		let score = Infinity
@@ -133,12 +148,19 @@ export function layout(markers: Marker[], road: Segment[]) {
 				for (const dx of offsets) {
 					const x = Math.max(w/2+3,Math.min(397-w/2,m.x+dx))
 					const b = { x,y:m.y+dy,w,h }
-					if (b.y<21 || b.y>379 || occupied.some(o => overlaps(b,o))) continue
+					if (b.y<21 || b.y>379 || (dy == 0 && Math.abs(x-m.x)<horizontal)) continue
+					let collisions = 0
+					for (const o of occupied) {
+						if (overlaps(b,o)) collisions++
+					}
+					if (collisions && !allowOverlap) continue
 					const anchor = pointerAnchor(b,m)
 					const leader = line(m.x,m.y,anchor.x,anchor.y,0,0,'')
-					if (markers.some(other => other !== m && distance(other,leader)<17)) continue
+					const crosses = markers.some(other => other !== m && distance(other,leader)<17)
+					if (crosses && !allowOverlap) continue
 					const onRoad = road.some(s => roadClearance(b,s)<0)
 					const cost = Math.hypot(anchor.x-m.x,anchor.y-m.y) + (onRoad ? 6 : 0)
+						+ collisions*1000 + (crosses ? 200 : 0)
 					if (cost < score) {
 						score = cost
 						chosen = b
@@ -153,9 +175,15 @@ export function layout(markers: Marker[], road: Segment[]) {
 	return labels
 }
 
+export function mapLabels(markers: Marker[], road: Segment[]) {
+	return layout(markers,road,true)!
+}
+
 export function place(markers: Marker[], marker: Marker, road: Segment[]) {
+	const existing = layout(markers,road)
+	const occupied = [compass,...markers.map(markerBox),...(existing ?? mapLabels(markers,road))]
 	const inspected = markers.find(item => item.kind == '被勘验店铺')
-	const inspectedLabel = marker.kind == '附近店铺' && inspected ? layout(markers,road)?.[0] : null
+	const inspectedLabel = marker.kind == '附近店铺' && inspected ? existing?.[0] : null
 	const initialAnchor = inspectedLabel && inspected ? pointerAnchor(inspectedLabel,inspected) : null
 	let fallback: Marker | null = null
 	for (const allowRoad of [false,true]) {
@@ -163,6 +191,11 @@ export function place(markers: Marker[], marker: Marker, road: Segment[]) {
 			for (const x of [270,130,310,90,350,50,170,230,200,20,380]) {
 				if (!allowRoad && road.some(s => distance({x,y},s)<52)) continue
 				const candidate = { ...marker,x,y }
+				if (!existing) {
+					const box = markerBox(candidate)
+					if (occupied.some(o => overlaps(o,box))) continue
+					return candidate
+				}
 				const labels = layout([...markers,candidate],road)
 				if (!labels) continue
 				if (inspected && initialAnchor) {
@@ -293,8 +326,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, road: Segment[], marker
 	}
 
 	let index = 0
-	for (const m of markers) {
-		if (m.kind != '附近店铺' && m.kind != '被勘验店铺') continue
+	for (const m of calloutMarkers(markers)) {
 		const b = labels[index++]
 		if (!b) continue
 		// Draw the pointer on the bottom edge in local coordinates.
@@ -323,6 +355,12 @@ export function renderMap(ctx: CanvasRenderingContext2D, road: Segment[], marker
 		ctx.arcTo(-w,-h,w,-h,7)
 		fillBubble()
 		ctx.restore()
+		if (m.kind == '学校') {
+			ctx.font = '11px sans-serif'
+			ctx.fillStyle = '#526782'
+			ctx.fillText(intervalText(m),b.x,b.y,b.w-12)
+			continue
+		}
 		ctx.font = 'bold 12px sans-serif'
 		ctx.fillStyle = '#1f2733'
 		const interval = intervalText(m)
@@ -371,7 +409,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, road: Segment[], marker
 		}
 		ctx.restore()
 		if (hospital || school) {
-			const labelY = m.y+(focused ? 34 : 24)
+			const labelY = m.y+(m.y>359 ? -1 : 1)*(focused ? 34 : 24)
 			ctx.font = 'bold 12px sans-serif'
 			ctx.fillStyle = '#1f2733'
 			ctx.fillText(m.kind,m.x,labelY)

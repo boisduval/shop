@@ -3,13 +3,6 @@
 		<view class="board">
 			<canvas id="outdoor" canvas-id="outdoor" class="map" :style="{width:side+'px',height:side+'px'}" :disable-scroll="true"
 				@touchstart="start" @touchmove="move" @touchend="end" @touchcancel="cancel"></canvas>
-			<view class="row legend">
-				<view v-for="item in legend" :key="item.name" class="row legend-item"
-					:class="{ hidden: hiddenKinds.includes(item.name) }" @tap="toggleSeries(item.name)">
-					<view class="dot" :style="{ backgroundColor: item.color }"></view>
-					<text class="small">{{ item.name }}</text>
-				</view>
-			</view>
 		</view>
 		<scroll-view class="scroll" :scroll-y="true">
 			<view class="tools">
@@ -77,7 +70,7 @@
 						:confirm-type="needsInterval ? 'next' : 'done'"
 						@input="nameInput = $event.detail.value" @confirm="confirmNameInput($event.detail.value)" />
 					<input v-show="editingInterval" class="editor-input editor-interval" type="digit" placeholder="请输入间距"
-						:value="distanceInput" :focus="intervalFocused" :cursor-spacing="100" confirm-type="done"
+						:value="distanceInput" :focus="intervalFocused || dialogMode == 'school'" :cursor-spacing="100" confirm-type="done"
 						@input="distanceInput = $event.detail.value" @confirm="confirmIntervalInput($event.detail.value)" />
 					<text v-show="editingInterval" class="small editor-unit">米</text>
 				</view>
@@ -92,25 +85,18 @@
 
 <script setup lang="uts">
 import { computed, ref, getCurrentInstance } from 'vue'
-import { Marker, makeRoad, transformRoad, roadTypes, layout, place, renderMap, roadAt, formatDistance } from '../../utils/outdoor'
+import { Marker, makeRoad, transformRoad, roadTypes, mapLabels, dragPosition, place, renderMap, roadAt, formatDistance } from '../../utils/outdoor'
 
 const instance = getCurrentInstance()!.proxy
 const types = roadTypes
 const tabs = ['道路','标记']
 const panel = ref(0)
 const windowInfo = uni.getWindowInfo()
-// Reserve the legend, tool panel and safe area. Only the tools scroll on short screens.
-const available = windowInfo.windowHeight - (windowInfo.safeAreaInsets?.bottom ?? 0) - 360
+// Reserve the tool panel and safe area. Only the tools scroll on short screens.
+const available = windowInfo.windowHeight - (windowInfo.safeAreaInsets?.bottom ?? 0) - 324
 const side = Math.floor(Math.min(480,windowInfo.windowWidth-36,Math.max(235,available)))
 const type = ref(0)
-const legend = [
-	{ name:'被勘验店铺', color:'#f97316' },
-	{ name:'附近店铺', color:'#16a34a' },
-	{ name:'医院', color:'#e8443f' },
-	{ name:'学校', color:'#2f86dd' }
-]
-const hiddenKinds = ref<string[]>([])
-const kinds = legend.slice(1).map(item => item.name)
+const kinds = ['附近店铺','医院','学校']
 const kind = ref(kinds[0])
 const angle = ref('0')
 const flipX = ref(false)
@@ -121,7 +107,7 @@ function initialMarkers(): Marker[] {
 	return [{ kind:'被勘验店铺',x:85,y:115,name:'被勘验店铺',distance:'' }]
 }
 const markers = ref<Marker[]>(initialMarkers())
-let labels = layout(markers.value,road.value)!
+let labels = mapLabels(markers.value,road.value)
 const selected = ref(-1)
 const hint = computed(() => {
 	if (panel.value == 0) return '双击道路输入路名'
@@ -149,24 +135,9 @@ function tip(title: string) {
 function home() {
 	uni.reLaunch({ url:'/pages/home/index' })
 }
-function toggleSeries(name: string) {
-	cancel()
-	if (hiddenKinds.value.includes(name)) {
-		hiddenKinds.value = hiddenKinds.value.filter(k => k != name)
-	} else {
-		hiddenKinds.value.push(name)
-		if (selected.value >= 0 && markers.value[selected.value].kind == name) selected.value = -1
-	}
-	draw()
-}
-function visible(m: Marker) {
-	return !hiddenKinds.value.includes(m.kind)
-}
 function paint(index: number) {
 	if (!ctx) return
-	const items = markers.value.filter(visible)
-	const focus = index < 0 ? -1 : items.indexOf(markers.value[index])
-	renderMap(ctx,road.value,items,visible(markers.value[0]) ? labels : labels.slice(1),location,focus)
+	renderMap(ctx,road.value,markers.value,labels,location,index)
 }
 function draw() {
 	if (!exporting) paint(selected.value)
@@ -218,7 +189,6 @@ function resetCanvas() {
 			if (!res.confirm) return
 			cancel()
 			selected.value = -1
-			hiddenKinds.value = []
 			kind.value = kinds[0]
 			markers.value = initialMarkers()
 			editingShop = -1
@@ -239,7 +209,7 @@ function resetRoad(i: number) {
 }
 function refreshRoad() {
 	// If a crowded scene cannot be rearranged, keep its valid leader positions.
-	labels = layout(markers.value,road.value) ?? labels
+	labels = mapLabels(markers.value,road.value)
 	lastTarget = ''
 	draw()
 }
@@ -269,7 +239,7 @@ function choose(k: string) {
 	selected.value = -1
 	draw()
 }
-function insert(name: string, interval: string | null = null): boolean {
+function insert(name: string, interval: string | null = null, entranceDistance?: string): boolean {
 	const next = markers.value.slice()
 	if (interval != null) {
 		if (next.some(marker => marker.kind == '附近店铺')) {
@@ -278,21 +248,22 @@ function insert(name: string, interval: string | null = null): boolean {
 		}
 		next[0] = { ...next[0], distance:interval }
 	}
-	const marker = place(next,{ kind:kind.value,x:0,y:0,name,distance:'' },road.value)
+	const candidate: Marker = { kind:kind.value,x:0,y:0,name,distance:'' }
+	if (entranceDistance != null) candidate.entranceDistance = entranceDistance
+	const marker = place(next,candidate,road.value)
 	if (!marker) {
 		tip('空间不足，请调整图标位置')
 		return false
 	}
 	next.push(marker)
 	markers.value = next
-	hiddenKinds.value = hiddenKinds.value.filter(k => k != marker.kind)
-	labels = layout(markers.value,road.value)!
+	labels = mapLabels(markers.value,road.value)
 	selected.value = markers.value.length-1
 	draw()
 	return true
 }
 const dialogMode = ref('')
-const editingInterval = computed(() => dialogMode.value == 'interval')
+const editingInterval = computed(() => dialogMode.value == 'interval' || dialogMode.value == 'school')
 const needsInterval = computed(() => dialogMode.value == 'name')
 const intervalFocused = ref(false)
 let intervalFocusTimer = 0
@@ -300,7 +271,8 @@ let editingSegment = -1
 let editingShop = -1
 const dialogTitle = computed(() => {
 	if (dialogMode.value == 'inspected') return '被勘验店铺名称'
-	if (dialogMode.value == 'interval') return '与周边最近零售点间距'
+	if (dialogMode.value == 'interval') return '与被勘验店铺名称间距'
+	if (dialogMode.value == 'school') return '进出通道口距离被核查店铺'
 	if (dialogMode.value == 'road') return '道路名称'
 	return '店铺名称'
 })
@@ -331,8 +303,28 @@ function openShop(index: number) {
 	distanceInput.value = index == 0 ? '' : markers.value[0].distance
 	dialogMode.value = index == 0 ? 'inspected' : 'name'
 }
+function openSchool(index: number) {
+	editingShop = index
+	distanceInput.value = index < 0 ? '' : markers.value[index].entranceDistance ?? ''
+	dialogMode.value = 'school'
+}
 function confirmDialog() {
 	if (!dialogMode.value) return
+	if (dialogMode.value == 'school') {
+		const value = formatDistance(distanceInput.value)
+		if (value == null) return tip('间距须 ≥ 0，最多两位小数')
+		if (editingShop < 0) {
+			if (insert('',null,value)) cancelDialog()
+			return
+		}
+		const next = markers.value.slice()
+		next[editingShop] = { ...next[editingShop], entranceDistance:value }
+		markers.value = next
+		labels = mapLabels(next,road.value)
+		cancelDialog()
+		draw()
+		return
+	}
 	const name = nameInput.value.trim()
 	if (!name) return tip('请输入'+dialogTitle.value)
 	if (needsInterval.value) {
@@ -359,11 +351,11 @@ function confirmDialog() {
 		templateRoad.value[editingSegment].name = name
 	}
 	cancelDialog()
-	// Keep the existing label bounds when a longer name cannot be placed.
-	labels = layout(markers.value,road.value) ?? labels
+	labels = mapLabels(markers.value,road.value)
 	draw()
 }
 function add() {
+	if (kind.value == '学校') return openSchool(-1)
 	if (kind.value != '附近店铺') {
 		insert('')
 		return
@@ -375,11 +367,8 @@ function remove() {
 	const i = selected.value
 	if (i <= 0 || markers.value[i].kind != kind.value) return tip('请先点选要删除的'+kind.value)
 	lastTarget = ''
-	if (kind.value == '附近店铺') {
-		const index = markers.value.slice(0,i).filter(m => m.kind == kind.value).length
-		labels.splice(index+1,1)
-	}
 	markers.value.splice(i,1)
+	labels = mapLabels(markers.value,road.value)
 	selected.value = -1
 	draw()
 }
@@ -395,9 +384,17 @@ function start(e: TouchEvent) {
 	const t = e.touches[0]
 	origin = { x:t.x*scale,y:t.y*scale }
 	moved = false
-	dragging = markers.value.findIndex(m => visible(m) && Math.hypot(m.x-origin.x,m.y-origin.y)<20)
+	dragging = -1
+	let nearest = 20
+	markers.value.forEach((m,i) => {
+		const d = Math.hypot(m.x-origin.x,m.y-origin.y)
+		if (d < nearest || (d == nearest && i == selected.value)) {
+			nearest = d
+			dragging = i
+		}
+	})
 	const box = labels[0]
-	if (dragging < 0 && box && visible(markers.value[0]) &&
+	if (dragging < 0 && box &&
 		Math.abs(origin.x-box.x) <= box.w/2 && Math.abs(origin.y-box.y) <= box.h/2) dragging = 0
 	if (dragging >= 0) {
 		const marker = markers.value[dragging]
@@ -411,19 +408,15 @@ function start(e: TouchEvent) {
 function move(e: TouchEvent) {
 	if (e.touches.length != 1) return cancel()
 	const t = e.touches[0]
-	if (Math.hypot(t.x*scale-origin.x,t.y*scale-origin.y)<4) return
+	if (!moved && Math.hypot(t.x*scale-origin.x,t.y*scale-origin.y)<4) return
 	moved = true
-	const x = Math.round(t.x*scale+dragOffset.x)
-	const y = Math.round(t.y*scale+dragOffset.y)
-	if (dragging < 0 || x<16 || y<16 || x>384 || y>384) return
-	const next = markers.value.slice()
-	next[dragging] = { ...next[dragging], x,y }
-	const positions = layout(next,road.value)
-	if (positions) {
-		labels = positions
-		markers.value = next
-		draw()
-	}
+	if (dragging < 0) return
+	const position = dragPosition(t.x*scale+dragOffset.x,t.y*scale+dragOffset.y)
+	const marker = markers.value[dragging]
+	marker.x = position.x
+	marker.y = position.y
+	labels = mapLabels(markers.value,road.value)
+	draw()
 }
 function cancel() {
 	moved = true
@@ -434,13 +427,14 @@ function end() {
 	if (moved) return cancel()
 	const shop = dragging
 	dragging = -1
-	if (shop > 0 && markers.value[shop].kind != '附近店铺') return cancel()
+	if (shop > 0 && markers.value[shop].kind != '附近店铺' && markers.value[shop].kind != '学校') return cancel()
 	const i = shop >= 0 ? shop : roadAt(origin,road.value)
 	if (i < 0) return cancel()
 	const target = (shop >= 0 ? 'shop:' : 'road:') + i
 	const now = Date.now()
 	if (target == lastTarget && now-lastTime < 350) {
 		lastTarget = ''
+		if (shop >= 0 && markers.value[shop].kind == '学校') return openSchool(shop)
 		if (shop >= 0) return openShop(shop)
 		editingSegment = i
 		nameInput.value = road.value[i].name
@@ -495,13 +489,9 @@ function exportImage() {
 .editor-interval { right:36px; }
 .editor-unit { position:absolute; right:12px; top:0; line-height:44px; }
 .page { height:100vh; background-color:#eaf2ff; background-image:linear-gradient(to bottom,#dcecff,#f2f7ff); padding:12px 12px calc(98px + env(safe-area-inset-bottom)); overflow:hidden; }
-.board { align-items:center; background-color:#eff5fb; border-radius:22px; padding:6px 6px 0; box-shadow:0 6px 20px rgba(45,80,130,0.08); }
+.board { align-items:center; background-color:#eff5fb; border-radius:22px; padding:6px; box-shadow:0 6px 20px rgba(45,80,130,0.08); }
 .map { border-radius:17px; overflow:hidden; background-color:#eff5fb; }
 .row { flex-direction:row; align-items:center; }
-.legend { height:42px; width:100%; max-width:460px; justify-content:space-around; }
-.legend-item { height:42px; padding:0 3px; }
-.hidden { opacity:0.36; }
-.small { font-size:12px; color:#40536c; }
 .dot { width:13px; height:13px; border-radius:8px; margin-right:4px; }
 .nearby { border:2px solid #16a34a; background-color:white; }
 .hospital { background-color:#e8443f; border-radius:10px; width:16px; height:16px; line-height:15px; font-size:16px; text-align:center; font-weight:bold; color:white; margin-right:4px; }

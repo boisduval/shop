@@ -1,6 +1,29 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { renderMap, layout, makeRoad, transformRoad, place, roadAt, roadTypes, formatDistance } from '../utils/outdoor.ts'
+import { renderMap, layout, mapLabels, dragPosition, makeRoad, transformRoad, place, roadAt, roadTypes, formatDistance } from '../utils/outdoor.ts'
+
+test('dragging across markers and the compass keeps callouts and allows new markers', () => {
+	const road = makeRoad(0)
+	const shop = { kind:'被勘验店铺',x:76,y:42,name:'店铺',distance:'30.00' }
+	for (const x of [40,65,76,87,120,200]) {
+		const school = { kind:'学校',...dragPosition(x,42),name:'',distance:'',entranceDistance:'20.00' }
+		const markers = [shop,school]
+		const labels = mapLabels(markers,road)
+		assert.equal(labels.length,2)
+		assert.equal(school.x,x)
+		for (const b of labels) {
+			assert.ok(b.x >= b.w/2 && b.x <= 400-b.w/2 && b.y >= b.h/2 && b.y <= 400-b.h/2)
+		}
+		const added = place(markers,{ kind:'医院',name:'',distance:'' },road)
+		assert.ok(added && markers.every(m => Math.hypot(m.x-added.x,m.y-added.y)>30))
+	}
+})
+
+test('dragging past one edge keeps movement on the other axis', () => {
+	assert.deepEqual(dragPosition(-20,110),{ x:16,y:110 })
+	assert.deepEqual(dragPosition(-10,170),{ x:16,y:170 })
+	assert.deepEqual(dragPosition(420,420),{ x:384,y:384 })
+})
 
 test('compass and coordinates stay at top left when a road crosses them', () => {
 	const calls = []
