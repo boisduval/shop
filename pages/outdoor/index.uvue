@@ -114,8 +114,8 @@ const hint = computed(() => {
 	if (selected.value < 0) return '拖动调整位置，点选后删除'
 	if (selected.value == 0) return '双击编辑名称'
 	const marker = markers.value[selected.value]
-	if (marker.kind == '附近店铺') return '双击编辑 · '+marker.name
-	return '已选 · '+(marker.name || marker.kind)
+	if (marker.kind == '附近店铺') return '双击编辑'
+	return ''
 })
 function switchTab(i: number) {
 	panel.value = i
