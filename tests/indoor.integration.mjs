@@ -39,15 +39,31 @@ test('删除未手动移动的默认门后，修改尺寸不会重新生成门',
 	assert.equal(state.objects.doors.length, 1)
 })
 
-test('切换梯形保留当前画布选择，切换矩形时重置', async () => {
+test('重新进入梯形时重置预设参数和选择状态，保留高度', async () => {
 	const drawing = useDrawing(() => null, () => {})
 	drawing.selectedShape.value = 'trap'
 	await nextTick()
+	Object.assign(drawing.drawingParams.value, { trapTop: 50, trapBottom: 30, trapOffset: 0, trapH: 24 })
 	drawing.onSelectionChange(true)
-	for (const shape of ['rightTrap', 'invTrap', 'trap', 'rect']) {
-		drawing.selectedShape.value = shape
-		await nextTick()
-		assert.equal(drawing.hasDeletableSelection.value, shape !== 'rect')
+	drawing.selectedShape.value = 'rect'
+	await nextTick()
+	assert.equal(drawing.hasDeletableSelection.value, false)
+	drawing.selectedShape.value = 'trap'
+	await nextTick()
+	assert.deepEqual(drawing.drawingParams.value, {
+		rectW: 40, rectH: 30, trapTop: 30, trapBottom: 50, trapOffset: 10, trapH: 24
+	})
+})
+
+test('梯形沿用用户设置的偏移和上下底尺寸', async () => {
+	const { getRoomVertices } = await import('../components/indoor-drawing/domain/roomLayout.ts')
+	for (const [trapTop, trapBottom, trapOffset] of [[30, 50, 0], [30, 50, 10], [50, 30, -10]]) {
+		const [topLeft, topRight, bottomRight, bottomLeft] = getRoomVertices(
+			'trap', { trapTop, trapBottom, trapOffset, trapH: 30 }, 400, 300, 4
+		)
+		assert.equal(topLeft.x - bottomLeft.x, trapOffset * 4)
+		assert.equal(topRight.x - topLeft.x, trapTop * 4)
+		assert.equal(bottomRight.x - bottomLeft.x, trapBottom * 4)
 	}
 })
 
@@ -137,7 +153,7 @@ test('所有户型的门和墙在缩放后等厚，门长度仍随视口缩放',
 	scene.objects.doors.push({ x: 100, y: 0, width: 40, angle: 0 })
 	const params = { rectW: 40, rectH: 30, trapTop: 30, trapBottom: 50, trapOffset: 10, trapH: 30 }
 
-	for (const shape of ['rect', 'trap', 'rightTrap', 'invTrap', 'free']) {
+	for (const shape of ['rect', 'trap', 'free']) {
 		const render = shape === 'free' ? renderFree : shape === 'rect' ? renderRect : renderTrap
 		const frame = { shape, params, scale: 4, area: 1200, vertices: square(), points: square(), isClosed: true }
 		for (const zoom of [0.25, 1, 1.55, 2, 4]) {

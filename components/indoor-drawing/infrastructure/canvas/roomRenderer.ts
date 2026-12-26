@@ -50,7 +50,7 @@ export function renderTrap(ctx: CanvasRenderingContext2D, width: number, height:
 	const tt = room.params['trapTop'] as number
 	const tb = room.params['trapBottom'] as number
 	const th = room.params['trapH'] as number
-	const to = room.shape === 'rightTrap' ? 0.0 : (room.params['trapOffset'] as number)
+	const to = room.params['trapOffset'] as number
 
 	const minX = Math.min(0.0, to)
 	const maxX = Math.max(tb, to + tt)

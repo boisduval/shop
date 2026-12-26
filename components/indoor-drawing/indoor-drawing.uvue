@@ -3,7 +3,7 @@
 		<!-- 画布在滚动区外，切换步骤和预览时保持挂载。 -->
 		<view v-show="activeStep === 1 && selectedShape !== 'free' && !show3dPreview"
 			class="preview-container preview-container-edit grid-bg">
-			<!-- 分开挂载以保留矩形和梯形之间的重置行为。三种梯形共用实例。 -->
+			<!-- 分开挂载以保留矩形和梯形之间的重置行为。 -->
 			<standard-canvas canvas-id="rectCanvas" shape-type="rect" ref="rectCanvasRef" v-if="selectedShape === 'rect'" :cabinet-style="selectedCabinetStyle"
 				:params="drawingParams" :active-step="activeStep" @update:area="onAreaUpdate" @selection-change="onSelectionChange"></standard-canvas>
 			<standard-canvas canvas-id="trapCanvas" ref="trapCanvasRef" v-if="isTrapezoid(selectedShape)" :shape-type="selectedShape" :cabinet-style="selectedCabinetStyle"

@@ -52,18 +52,6 @@
 			iconSelected: '/static/trap-selected.svg'
 		},
 		{
-			title: '直角梯形',
-			value: 'rightTrap',
-			iconUnselected: '/static/rightTrap-unselected.svg',
-			iconSelected: '/static/rightTrap-selected.svg'
-		},
-		{
-			title: '倒梯形',
-			value: 'invTrap',
-			iconUnselected: '/static/invTrap-unselected.svg',
-			iconSelected: '/static/invTrap-selected.svg'
-		},
-		{
 			title: '自由绘制',
 			value: 'free',
 			iconUnselected: '/static/free-unselected.svg',

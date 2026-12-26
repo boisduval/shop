@@ -8,19 +8,13 @@ import test from 'node:test'
 import { getTrapezoidPreset, isTrapezoid } from '../components/indoor-drawing/domain/shapes.ts'
 import { controlBounds, createNextShelf } from '../components/indoor-drawing/domain/objects.ts'
 
-test('三种梯形沿用原上底、下底和偏移，切换时不重置高度', () => {
-	for (const [shape, top, bottom, offset] of [
-		['trap', 30, 50, 10],
-		['rightTrap', 30, 50, 0],
-		['invTrap', 50, 30, -10]
-	]) {
-		assert.equal(isTrapezoid(shape), true)
-		assert.deepEqual(getTrapezoidPreset(shape), { top, bottom, offset })
-	}
+test('梯形默认使用等腰参数', () => {
+	assert.equal(isTrapezoid('trap'), true)
+	assert.deepEqual(getTrapezoidPreset('trap'), { top: 30, bottom: 50, offset: 10 })
 })
 
-test('矩形、自由绘图和未知类型不套用梯形参数', () => {
-	for (const shape of ['rect', 'free', 'unknown']) {
+test('其他类型不套用梯形参数', () => {
+	for (const shape of ['rect', 'free', 'rightTrap', 'invTrap', 'unknown']) {
 		assert.equal(isTrapezoid(shape), false)
 		assert.equal(getTrapezoidPreset(shape), null)
 	}

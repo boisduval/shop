@@ -4,20 +4,12 @@ export interface TrapezoidPreset {
 	offset: number
 }
 
-// 切换梯形只重置上底、下底和偏移，保留已输入的高度。
+// 切换到梯形时重置上底、下底和偏移，保留已输入的高度。
 export function getTrapezoidPreset(shape: string): TrapezoidPreset | null {
-	switch (shape) {
-		case 'trap':
-			return { top: 30, bottom: 50, offset: 10 } as TrapezoidPreset
-		case 'rightTrap':
-			return { top: 30, bottom: 50, offset: 0 } as TrapezoidPreset
-		case 'invTrap':
-			return { top: 50, bottom: 30, offset: -10 } as TrapezoidPreset
-		default:
-			return null
-	}
+	if (!isTrapezoid(shape)) return null
+	return { top: 30, bottom: 50, offset: 10 } as TrapezoidPreset
 }
 
 export function isTrapezoid(shape: string): boolean {
-	return getTrapezoidPreset(shape) != null
+	return shape === 'trap'
 }

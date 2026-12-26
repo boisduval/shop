@@ -23,7 +23,7 @@ export function getCanvasScale(
 		const tt = params['trapTop'] as number
 		const tb = params['trapBottom'] as number
 		const th = params['trapH'] as number
-		const to = shapeType === 'rightTrap' ? 0.0 : (params['trapOffset'] as number)
+		const to = params['trapOffset'] as number
 		if (tt <= 0 || tb <= 0 || th <= 0) return 40.0
 		const minX = Math.min(0.0, to)
 		const maxX = Math.max(tb, to + tt)
@@ -63,7 +63,7 @@ export function getRoomVertices(
 		const tt = params['trapTop'] as number
 		const tb = params['trapBottom'] as number
 		const th = params['trapH'] as number
-		const to = shapeType === 'rightTrap' ? 0.0 : (params['trapOffset'] as number)
+		const to = params['trapOffset'] as number
 
 		const minX = Math.min(0.0, to)
 		const maxX = Math.max(tb, to + tt)
