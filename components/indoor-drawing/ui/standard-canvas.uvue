@@ -1,0 +1,68 @@
+<template>
+	<base-shape-canvas ref="baseCanvasRef" :canvas-id="canvasId"
+		:active-step="activeStep" :draw-fn="drawRoom" :vertices="roomVertices"
+		:cabinet-style="cabinetStyle" @selection-change="onSelectionChange">
+	</base-shape-canvas>
+</template>
+
+<script setup lang="uts">
+	import { createCanvasCommands } from '../infrastructure/canvas/canvasCommands'
+	import { ref, watch, PropType } from 'vue'
+	import { Record } from '../../../utils/types'
+	import { useRoom } from '../application/useRoom'
+	import { renderRect, renderTrap } from '../infrastructure/canvas/roomRenderer'
+	import BaseShapeCanvas from './base-shape-canvas.uvue'
+
+	const props = defineProps({
+		cabinetStyle: {
+			type: String,
+			required: true
+		},
+		params: {
+			type: Object as PropType<Record<string, any>>,
+			required: true
+		},
+		activeStep: {
+			type: Number,
+			required: true
+		},
+		shapeType: {
+			type: String,
+			required: true
+		},
+		canvasId: {
+			type: String,
+			required: true
+		}
+	})
+
+	const baseCanvasRef = ref<ComponentPublicInstance | null>(null)
+	const emit = defineEmits(['update:area', 'selection-change'])
+	const onSelectionChange = (hasSelection: boolean) => emit('selection-change', hasSelection)
+	const { roomVertices, getFrame } = useRoom(
+		() => props.shapeType,
+		() => props.params,
+		(area: number) => emit('update:area', area)
+	)
+
+	const drawRoom = (ctx: CanvasRenderingContext2D, width: number, height: number, wallWidth: number) => {
+		const frame = getFrame(width, height)
+		if (frame.shape === 'rect') renderRect(ctx, width, height, frame, wallWidth)
+		else renderTrap(ctx, width, height, frame, wallWidth)
+	}
+
+	const commands = createCanvasCommands(() => baseCanvasRef.value)
+	watch([() => props.params, () => props.cabinetStyle], () => {
+		commands.redraw()
+	}, { deep: true })
+
+	defineExpose({
+		exportImage: commands.exportImage,
+		get3dData: commands.get3dData,
+		addDoor: commands.addDoor,
+		addWarehouse: commands.addWarehouse,
+		addShelf: commands.addShelf,
+		addNonOperating: commands.addNonOperating,
+		deleteSelected: commands.deleteSelected
+	})
+</script>

@@ -1,0 +1,213 @@
+<template>
+	<view class="indoor-drawing">
+		<!-- 画布在滚动区外，切换步骤和预览时保持挂载。 -->
+		<view v-show="activeStep === 1 && selectedShape !== 'free' && !show3dPreview"
+			class="preview-container preview-container-edit grid-bg">
+			<!-- 分开挂载以保留矩形和梯形之间的重置行为。三种梯形共用实例。 -->
+			<standard-canvas canvas-id="rectCanvas" shape-type="rect" ref="rectCanvasRef" v-if="selectedShape === 'rect'" :cabinet-style="selectedCabinetStyle"
+				:params="drawingParams" :active-step="activeStep" @update:area="onAreaUpdate" @selection-change="onSelectionChange"></standard-canvas>
+			<standard-canvas canvas-id="trapCanvas" ref="trapCanvasRef" v-if="isTrapezoid(selectedShape)" :shape-type="selectedShape" :cabinet-style="selectedCabinetStyle"
+				:params="drawingParams" :active-step="activeStep" @update:area="onAreaUpdate" @selection-change="onSelectionChange"></standard-canvas>
+		</view>
+		<view v-show="activeStep === 1 && selectedShape === 'free' && !show3dPreview"
+			class="preview-container preview-container-free-wrapper">
+			<free-canvas ref="freeCanvasRef" v-if="selectedShape === 'free'" :cabinet-style="selectedCabinetStyle"
+				:params="drawingParams" :active-step="activeStep" @update:area="onAreaUpdate" @selection-change="onSelectionChange"></free-canvas>
+		</view>
+
+		<!-- 3D 实时预览组件 -->
+		<three-d-preview v-if="show3dPreview" :room-data="activeRoomData"
+			@close="show3dPreview = false"></three-d-preview>
+
+		<!-- 中间滚动/内容区域 -->
+		<scroll-view class="content-scroll" :scroll-y="true">
+			<view class="content-inner">
+
+				<slot name="before"></slot>
+
+				<!-- 参数和操作区随页面滚动。 -->
+				<view v-show="activeStep === 1" class="step-content">
+					<!-- 3D 预览与大门操作按钮行 -->
+					<view class="action-btn-row">
+						<button class="btn-action-item btn-add-door" @tap="handleAddDoor">
+							<text class="btn-action-text">新增大门</text>
+						</button>
+						<button class="btn-action-item btn-add-door" @tap="handleAddShelf"><text class="btn-action-text">新增货架</text></button>
+						<button class="btn-action-item btn-add-area" @tap="handleAddNonOperating"><text class="btn-action-text">新增非经营区域</text></button>
+						<button :class="['btn-action-item', hasDeletableSelection ? 'btn-delete-selected' : 'btn-delete-disabled']" :disabled="!hasDeletableSelection" @tap="handleDeleteSelected"><text class="btn-action-text">删除选中</text></button>
+						<button class="btn-action-item btn-3d" @tap="open3dPreview">
+							<image class="icon-3d" src="/static/3d-cube-white.svg"></image>
+							<text class="btn-action-text">3D 预览</text>
+						</button>
+					</view>
+					<view class="selector-wrapper">
+						<room-shape-selector v-model="selectedShape"></room-shape-selector>
+					</view>
+					<view class="selector-wrapper">
+						<cabinet-style-selector v-model="selectedCabinetStyle"></cabinet-style-selector>
+					</view>
+					<drawing-param-panel :shapeType="selectedShape" v-model="drawingParams"></drawing-param-panel>
+				</view>
+
+				<slot name="after"></slot>
+
+			</view>
+		</scroll-view>
+	</view>
+</template>
+
+<script setup lang="uts">
+	import { ref, computed } from 'vue'
+	import { useDrawing } from './application/useDrawing'
+	import { isTrapezoid } from './domain/shapes'
+	import StandardCanvas from './ui/standard-canvas.uvue'
+	import FreeCanvas from './ui/free-canvas.uvue'
+	import ThreeDPreview from './ui/three-d-preview.uvue'
+	import RoomShapeSelector from './ui/room-shape-selector.uvue'
+	import CabinetStyleSelector from './ui/cabinet-style-selector.uvue'
+	import DrawingParamPanel from './ui/drawing-param-panel.uvue'
+
+	const props = defineProps({ active: { type: Boolean, required: true } })
+	const emit = defineEmits(['area-change'])
+	const activeStep = computed(() : number => props.active ? 1 : 0)
+	const rectCanvasRef = ref<ComponentPublicInstance | null>(null)
+	const trapCanvasRef = ref<ComponentPublicInstance | null>(null)
+	const freeCanvasRef = ref<ComponentPublicInstance | null>(null)
+
+	// 模板挂载和操作分发使用相同的户型判断。每次操作时读取当前实例。
+	const resolveCanvas = (shape: string) : ComponentPublicInstance | null => {
+		if (shape === 'rect') return rectCanvasRef.value
+		if (isTrapezoid(shape)) return trapCanvasRef.value
+		if (shape === 'free') return freeCanvasRef.value
+		return null
+	}
+
+	const {
+		selectedShape, selectedCabinetStyle, drawingParams,
+		hasDeletableSelection, onSelectionChange, onAreaUpdate,
+		handleAddDoor, handleAddShelf, handleAddNonOperating,
+		handleDeleteSelected, open3dPreview, activeRoomData,
+		show3dPreview, exportDrawing
+	} = useDrawing(resolveCanvas, (area : number) => emit('area-change', area))
+
+	defineExpose({ exportDrawing })
+</script>
+
+<style>
+	.indoor-drawing {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-height: 0;
+	}
+	.content-scroll {
+		flex: 1;
+	}
+
+
+	.content-inner {
+		padding: 16px 16px calc(120px + env(safe-area-inset-bottom));
+	}
+
+	.step-content {
+		width: 100%;
+	}
+
+	.selector-wrapper {
+		margin-bottom: 12px;
+		width: 100%;
+	}
+
+	.preview-container-free-wrapper {
+		margin: 0 8px;
+		width: calc(100% - 16px);
+	}
+
+	.icon-3d {
+		width: 14px;
+		height: 14px;
+		margin-right: 6px;
+	}
+
+	.action-btn-row {
+		flex-direction: row;
+		flex-wrap: wrap;
+		width: 100%;
+		margin: 0 0 16px;
+		gap: 8px;
+	}
+
+	.action-btn-row .btn-action-item {
+		flex-basis: 30%;
+		min-width: 30%;
+	}
+
+	.btn-action-item {
+		flex: 1;
+		height: 40px;
+		border: none;
+		border-radius: 12px;
+		display: flex;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+		box-shadow: 0 4px 10px 0 rgba(0, 0, 0, 0.05);
+	}
+
+	.btn-action-item::after {
+		border: none;
+	}
+
+	.btn-action-item:active {
+		transform: scale(0.95);
+	}
+
+	.btn-3d {
+		background-image: linear-gradient(90deg, #3b82f6 0%, #4f46e5 100%);
+		box-shadow: 0 4px 10px 0 rgba(59, 130, 246, 0.2);
+	}
+
+	.btn-add-door {
+		background-color: rgba(16, 185, 129, 0.15);
+		border: 1px solid rgba(16, 185, 129, 0.3);
+		box-shadow: none;
+		backdrop-filter: blur(10px);
+	}
+
+	.btn-add-door .btn-action-text {
+		color: #059669;
+	}
+
+	.btn-delete-selected .btn-action-text {
+		color: #dc2626;
+	}
+
+	.btn-add-area {
+		background-color: rgba(100, 116, 139, 0.15);
+		border: 1px solid rgba(100, 116, 139, 0.3);
+	}
+
+	.btn-add-area .btn-action-text {
+		color: #475569;
+	}
+
+	.btn-delete-selected {
+		background-color: rgba(239, 68, 68, 0.15);
+		border: 1px solid rgba(239, 68, 68, 0.3);
+	}
+
+	.btn-delete-disabled {
+		background-color: #F1F5F9;
+		border: 1px solid #E2E8F0;
+	}
+
+	.btn-delete-disabled .btn-action-text {
+		color: #94A3B8;
+	}
+
+	.btn-action-text {
+		color: #ffffff;
+		font-weight: bold;
+		font-size: 12px;
+	}
+</style>

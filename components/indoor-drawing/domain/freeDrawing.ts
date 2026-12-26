@@ -1,42 +1,5 @@
-import { Point } from './canvasUtils'
-
-/**
- * 视口变换参数结构体
- */
-export interface Viewport {
-	zoom: number
-	panX: number
-	panY: number
-}
-
-export function fitViewportToPoints(points: Point[], width: number, height: number, padding: number = 32.0): Viewport {
-	if (points.length === 0) return { zoom: 1.0, panX: 0.0, panY: 0.0 } as Viewport
-
-	let minX = points[0].x
-	let maxX = points[0].x
-	let minY = points[0].y
-	let maxY = points[0].y
-	for (let i = 1; i < points.length; i++) {
-		const point = points[i]
-		minX = Math.min(minX, point.x)
-		maxX = Math.max(maxX, point.x)
-		minY = Math.min(minY, point.y)
-		maxY = Math.max(maxY, point.y)
-	}
-
-	const boxWidth = Math.max(maxX - minX, 1.0)
-	const boxHeight = Math.max(maxY - minY, 1.0)
-	const availableWidth = Math.max(width - padding * 2.0, 1.0)
-	const availableHeight = Math.max(height - padding * 2.0, 1.0)
-	const zoom = Math.max(0.1, Math.min(4.0, Math.min(availableWidth / boxWidth, availableHeight / boxHeight)))
-	const centerX = (minX + maxX) / 2.0
-	const centerY = (minY + maxY) / 2.0
-	return {
-		zoom: zoom,
-		panX: width / 2.0 - centerX * zoom,
-		panY: height / 2.0 - centerY * zoom
-	} as Viewport
-}
+import type { Point } from './geometry'
+import type { Viewport } from './viewport'
 
 /**
  * 智能吸附与对准辅助线结构体
@@ -162,7 +125,7 @@ export function snapFreePoint(
 	let snappedTx = tx
 	let snappedTy = ty
 	let guide = null as SnappedGuide | null
-	
+
 	let snappedX = false
 	let snappedY = false
 	let refPtX = 0.0
@@ -173,7 +136,7 @@ export function snapFreePoint(
 	for (let i = 0; i < points.length; i++) {
 		if (i === excludeIndex) continue
 		const refPtVirtual = points[i]
-		
+
 		// 转换到屏幕坐标系进行距离判定
 		const refPtScreenX = refPtVirtual.x * vp.zoom + vp.panX
 		const refPtScreenY = refPtVirtual.y * vp.zoom + vp.panY
@@ -218,33 +181,27 @@ export function snapFreePoint(
 	}
 }
 
-/**
- * 绘制带半透明白色背景垫底的长度标注文本，防止与墙线、背景混淆
- * @param ctx 2D绘图上下文
- * @param text 标注文本 (如 3.2m)
- * @param x 绘制中点X坐标
- * @param y 绘制中点Y坐标
- */
-export function drawSegmentLabel(
-	ctx: CanvasRenderingContext2D,
-	text: string,
-	x: number,
-	y: number
-) {
-	ctx.font = 'bold 10px sans-serif'
-	const textWidth = ctx.measureText(text).width
-	const paddingX = 4
-	const paddingY = 2
-	const labelW = textWidth + paddingX * 2
-	const labelH = 14
+// 修改普通边时平移后续顶点，修改闭合边时保持起点不动。
+export function resizeEdge(points: Point[], index: number, length: number): Point[] {
+	if (points.length < 3 || index < 0 || index >= points.length) return points
+	const next = (index + 1) % points.length
+	const a = points[index]
+	const b = points[next]
+	const dx = b.x - a.x
+	const dy = b.y - a.y
+	const oldLength = Math.sqrt(dx * dx + dy * dy)
+	if (oldLength <= 0.1) return points
 
-	// 绘制遮挡保护背景矩形
-	ctx.fillStyle = 'rgba(255, 255, 255, 0.8)'
-	ctx.fillRect(x - labelW / 2, y - labelH / 2, labelW, labelH)
-
-	// 绘制文字
-	ctx.fillStyle = '#64748b'
-	ctx.textAlign = 'center'
-	ctx.textBaseline = 'middle'
-	ctx.fillText(text, x, y)
+	const result = points.slice()
+	const ratio = length / oldLength
+	if (next === 0) {
+		result[index] = { x: b.x - dx * ratio, y: b.y - dy * ratio } as Point
+		return result
+	}
+	const shiftX = a.x + dx * ratio - b.x
+	const shiftY = a.y + dy * ratio - b.y
+	for (let i = next; i < points.length; i++) {
+		result[i] = { x: points[i].x + shiftX, y: points[i].y + shiftY } as Point
+	}
+	return result
 }

@@ -1,0 +1,241 @@
+<template>
+	<view class="free-canvas-wrapper">
+		<!-- 顶部提示区 (在画布卡片外面) -->
+		<text class="status-tip">{{ statusTipText }}</text>
+
+		<!-- 画布卡片容器 (带阴影、圆角和网格背景) -->
+		<view class="canvas-card grid-bg">
+			<base-shape-canvas
+				ref="baseCanvasRef"
+				canvas-id="freeCanvas"
+				:active-step="activeStep"
+				:draw-fn="drawFree"
+				:draw-labels-fn="drawFreeLabels"
+				:vertices="points"
+				:is-closed="isClosed"
+				:cabinet-style="cabinetStyle"
+				:zoom="currentViewport.zoom"
+				:free-viewport="true"
+				:pan-x="currentViewport.panX"
+				:pan-y="currentViewport.panY"
+				@selection-change="onSelectionChange"
+				:free-touch-start="onTouchStart"
+				@canvas-touchmove="onTouchMove"
+				@canvas-touchend="onTouchEnd"
+				@viewport-change="onViewportChange"
+			></base-shape-canvas>
+		</view>
+
+		<!-- 底部操作按钮行 (在画布卡片外面) -->
+		<view class="toolbar">
+			<button
+				:class="['btn', isSnapEnabled ? 'btn-active-snap' : 'btn-inactive-snap']"
+				@tap="toggleSnap"
+			>
+				{{ isSnapEnabled ? '吸附: 开' : '吸附: 关' }}
+			</button>
+			<button
+				v-if="!isClosed"
+				class="btn btn-action btn-close"
+				:disabled="points.length < 3"
+				@tap="closeShape"
+			>
+				闭合
+			</button>
+			<button
+				class="btn btn-action btn-undo"
+				:disabled="points.length === 0"
+				@tap="undo"
+			>
+				撤销
+			</button>
+			<button
+				class="btn btn-action btn-clear"
+				:disabled="points.length === 0"
+				@tap="clear"
+			>
+				清空
+			</button>
+		</view>
+	</view>
+</template>
+
+<script setup lang="uts">
+	import { createCanvasCommands } from '../infrastructure/canvas/canvasCommands'
+	import { ref, watch, PropType } from 'vue'
+	import { Record } from '../../../utils/types'
+	import { renderFree, renderFreeLabels } from '../infrastructure/canvas/freeRenderer'
+	import { useFreeDrawing } from '../application/useFreeDrawing'
+	import BaseShapeCanvas from './base-shape-canvas.uvue'
+
+	const props = defineProps({
+		cabinetStyle: {
+			type: String,
+			required: true
+		},
+		params: {
+			type: Object as PropType<Record<string, any>>,
+			required: true
+		},
+		activeStep: {
+			type: Number,
+			required: true
+		}
+	})
+
+	const emit = defineEmits(['update:area', 'selection-change'])
+	const onSelectionChange = (hasSelection: boolean) => emit('selection-change', hasSelection)
+
+	const baseCanvasRef = ref<ComponentPublicInstance | null>(null)
+
+	const commands = createCanvasCommands(() => baseCanvasRef.value)
+
+	const requestLength = (meters: number, apply: (value: number) => void) => {
+		uni.showModal({
+			title: '修改边长',
+			placeholderText: '请输入新边长(m)',
+			editable: true,
+			content: meters.toFixed(2),
+			success: (res) => {
+				if (!res.confirm || res.content == null) return
+				const value = parseFloat(res.content!)
+				if (value > 0) apply(value)
+			}
+		})
+	}
+
+	const {
+		points, isClosed, isSnapEnabled, isExporting, statusTipText,
+		currentViewport, onViewportChange, toggleSnap, closeShape, undo, clear,
+		onTouchStart, onTouchMove, onTouchEnd, redraw, freeFrame, canvasWidth, canvasHeight
+	} = useFreeDrawing(commands.redraw, (area: number) => emit('update:area', area), requestLength)
+
+	const drawFree = (ctx: CanvasRenderingContext2D, width: number, height: number, wallWidth: number) => {
+		canvasWidth.value = width
+		canvasHeight.value = height
+		renderFree(ctx, width, height, freeFrame(), wallWidth)
+	}
+
+	const drawFreeLabels = (ctx: CanvasRenderingContext2D, width: number, height: number) => {
+		renderFreeLabels(ctx, width, height, freeFrame())
+	}
+
+	watch([() => props.params, () => props.cabinetStyle], () => {
+		redraw()
+	})
+
+	defineExpose({
+		exportImage: (callback: (path: string) => void) => {
+			const canvas = baseCanvasRef.value
+			if (canvas == null) {
+				callback('')
+				return
+			}
+			isExporting.value = true
+			redraw()
+			const finish = (path: string) => {
+				isExporting.value = false
+				redraw()
+				callback(path)
+			}
+			// 等顶点隐藏后再导出。切换户型时原实例可能已卸载。
+			setTimeout(() => {
+				if (canvas !== baseCanvasRef.value || props.activeStep !== 1) {
+					finish('')
+					return
+				}
+				commands.exportImage(finish)
+			}, 50)
+		},
+		get3dData: commands.get3dData,
+		addDoor: commands.addDoor,
+		addWarehouse: commands.addWarehouse,
+		addShelf: commands.addShelf,
+		addNonOperating: commands.addNonOperating,
+		deleteSelected: commands.deleteSelected
+	})
+</script>
+
+<style scoped>
+	.free-canvas-wrapper {
+		width: 100%;
+		flex-direction: column;
+	}
+
+	.status-tip {
+		font-size: 11px;
+		color: #94A3B8;
+		margin: 8px 0;
+		text-align: center;
+	}
+
+	.canvas-card {
+		width: 100%;
+		height: 300px;
+		border-radius: 16px;
+		box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05), 0 4px 6px -2px rgba(0, 0, 0, 0.02);
+	}
+
+	.toolbar {
+		margin-top: 16px;
+		flex-direction: row;
+		width: 100%;
+		justify-content: space-between;
+	}
+
+	.btn {
+		flex: 1;
+		margin: 0 4px;
+		font-size: 12px;
+		font-weight: bold;
+		height: 38px;
+		border-radius: 16px;
+		justify-content: center;
+		align-items: center;
+		border: 1px solid transparent;
+		transition: all 0.2s;
+	}
+	.btn::after {
+		border: none;
+	}
+
+	.btn:active {
+		transform: scale(0.95);
+	}
+
+	.btn-active-snap {
+		background-color: #FEF3C7;
+		color: #D97706;
+		border-color: #FCD34D;
+	}
+
+	.btn-inactive-snap {
+		background-color: #F1F5F9;
+		color: #64748B;
+		border-color: #E2E8F0;
+	}
+
+	.btn-close {
+		background-color: #E6F4EA;
+		color: #137333;
+		border-color: #CEEAD6;
+	}
+
+	.btn-undo {
+		background-color: #E8F0FE;
+		color: #1A73E8;
+		border-color: #D2E3FC;
+	}
+
+	.btn-clear {
+		background-color: #FCE8E6;
+		color: #C5221F;
+		border-color: #FAD2CF;
+	}
+
+	.btn[disabled] {
+		background-color: #F8FAFC;
+		color: #CBD5E1;
+		border-color: #E2E8F0;
+	}
+</style>

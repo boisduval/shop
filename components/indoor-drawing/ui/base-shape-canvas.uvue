@@ -1,0 +1,308 @@
+<template>
+	<view class="canvas-wrapper">
+		<view class="canvas-container">
+			<canvas :id="canvasId" :canvas-id="canvasId" class="canvas" @touchstart="onTouchStart" @touchmove="onTouchMove"
+				@touchend="onTouchEnd" :disable-scroll="true"></canvas>
+			<view class="focus-button" @tap="focusContent">
+				<view class="focus-crosshair">
+					<view class="focus-ring"></view>
+					<view class="focus-center"></view>
+					<view class="focus-tick focus-tick-top"></view>
+					<view class="focus-tick focus-tick-right"></view>
+					<view class="focus-tick focus-tick-bottom"></view>
+					<view class="focus-tick focus-tick-left"></view>
+				</view>
+			</view>
+		</view>
+	</view>
+</template>
+
+<script setup lang="uts">
+	import { watch, PropType, getCurrentInstance, onMounted, onUnmounted } from 'vue'
+	import { getFocusPoints } from '../domain/focus'
+	import { Point } from '../domain/geometry'
+	import { renderScene } from '../infrastructure/canvas/renderer'
+	import { Viewport, fitViewportToPoints } from '../domain/viewport'
+	import { createInteractionService } from '../application/interactionService'
+
+	import { createDrawingState } from '../application/drawingState'
+	import { createObjectService } from '../application/objectService'
+	import { exportImageAfterRedraw } from '../application/exportService'
+	import { toThreeData } from '../infrastructure/three/threeAdapter'
+
+	const props = defineProps({
+		canvasId: {
+			type: String,
+			required: true
+		},
+		activeStep: {
+			type: Number,
+			required: true
+		},
+		cabinetStyle: {
+			type: String,
+			required: true
+		},
+		// 允许子组件传入一个自定义绘制函数，让不同形状组件调用本基础组件来绘图
+		drawFn: {
+			type: Function as PropType<(ctx : CanvasRenderingContext2D, width : number, height : number, wallWidth : number) => void>,
+			required: true
+		},
+		vertices: {
+			type: Array as PropType<Point[]>,
+			required: false,
+			default: () => [] as Point[]
+		},
+		isClosed: {
+			type: Boolean,
+			required: false,
+			default: true
+		},
+		zoom: {
+			type: Number,
+			required: false,
+			default: 1.0
+		},
+		panX: {
+			type: Number,
+			required: false,
+			default: 0.0
+		},
+		panY: {
+			type: Number,
+			required: false,
+			default: 0.0
+		},
+		drawLabelsFn: {
+			type: Function as PropType<(ctx : CanvasRenderingContext2D, width : number, height : number) => void>,
+			required: false
+		},
+		freeTouchStart: {
+			type: Function as PropType<(event: TouchEvent, hitObject: boolean) => boolean>,
+			required: false
+		},
+		freeViewport: {
+			type: Boolean,
+			default: false
+		}
+	})
+
+	const emit = defineEmits(['canvas-touchmove', 'canvas-touchend', 'selection-change', 'viewport-change'])
+	const emitSelectionChange = () => emit('selection-change', state.selection.kind !== 'none')
+
+	const dpr = uni.getWindowInfo().pixelRatio
+
+	let canvasCtx : CanvasRenderingContext2D | null = null
+	const instance = getCurrentInstance()!.proxy
+	const state = createDrawingState()
+	const objects = createObjectService(state, props, () => draw())
+	const {
+		initialize, onClosureChange, onVerticesChange,
+		handleAddWarehouse, handleAddShelf, handleAddNonOperating,
+		handleDeleteSelected, handleAddDoor
+	} = objects
+	const {
+		onTouchStart, onTouchMove, onTouchEnd, viewZoom, viewPanX, viewPanY
+	} = createInteractionService(state, props, () => draw(), emit)
+
+	// 每次进出绘图步骤都会使上一轮测量、绘制和回焦失效。
+	let revision = 0
+	const initContext = (version: number) => {
+		if (version !== revision) return
+		uni.createCanvasContextAsync({
+			id: props.canvasId,
+			component: instance!,
+			success: (context : CanvasContext) => {
+				if (version !== revision) return
+				canvasCtx = context.getContext('2d')!
+				const canvas = canvasCtx!.canvas
+				canvas.width = canvas.offsetWidth * dpr
+				canvas.height = canvas.offsetHeight * dpr
+				state.canvasWidth = canvas.offsetWidth
+				state.canvasHeight = canvas.offsetHeight
+				canvasCtx!.scale(dpr, dpr)
+				// 画布节点已就绪，初始化只等待当前任务结束，不依赖其他组件的更新队列。
+				setTimeout(() => {
+					if (version !== revision) return
+					initialize()
+					draw()
+					if (!props.freeViewport) {
+						// draw() 已按真实尺寸更新顶点，等顶点传回后再回焦，保证与按钮回焦用同一组数据
+						setTimeout(() => {
+							if (version === revision) focusContent()
+						}, 0)
+					}
+				}, 0)
+			}
+		})
+	}
+
+	// 等步骤切换后的布局稳定，再按原有延时测量画布。
+	const scheduleInit = () => {
+		revision++
+		const version = revision
+		if (props.activeStep === 1) setTimeout(() => initContext(version), 150)
+	}
+	onMounted(scheduleInit)
+	onUnmounted(() => {
+		revision++
+		canvasCtx = null
+	})
+	watch(() => props.activeStep, scheduleInit)
+
+	watch(() => props.cabinetStyle, () => {
+		draw()
+	})
+
+	// 合并同一帧的缩放与平移变化，等三个属性都更新后再画。
+	watch([() => props.zoom, () => props.panX, () => props.panY], () => {
+		if (props.freeViewport) draw()
+	}, { flush: 'post' })
+
+	watch(() => state.selection.kind, () => {
+		emitSelectionChange()
+	})
+
+	watch(() => props.isClosed, onClosureChange)
+	watch(() => props.vertices, onVerticesChange, { deep: true })
+
+	const draw = () => {
+		const ctx = canvasCtx
+		if (ctx == null) return
+		renderScene(ctx, props, state, {
+			panX: viewPanX(),
+			panY: viewPanY(),
+			zoom: viewZoom()
+		} as Viewport)
+	}
+
+	const focusContent = () => {
+		if (props.freeViewport) {
+			emit('viewport-change', fitViewportToPoints(getFocusPoints(props.vertices, state.objects), state.canvasWidth, state.canvasHeight, 32.0))
+			return
+		}
+		const focused = fitViewportToPoints(getFocusPoints(props.vertices, state.objects), state.canvasWidth, state.canvasHeight, 40.0)
+		state.viewport.zoom = focused.zoom
+		state.viewport.panX = focused.panX
+		state.viewport.panY = focused.panY
+		draw()
+	}
+
+	const exportImage = (callback : (path : string) => void) => {
+		const version = revision
+		const ready = () => version === revision && canvasCtx != null
+		exportImageAfterRedraw(state, draw, ready, instance, props.canvasId, dpr, callback)
+	}
+
+	const get3dData = () => toThreeData(state, props.vertices, props.cabinetStyle)
+
+	// 暴露一个绘制和图片导出方法给父组件
+	defineExpose({
+		redraw: draw,
+		exportImage: exportImage,
+		get3dData: get3dData,
+		addDoor: handleAddDoor,
+		addWarehouse: handleAddWarehouse,
+		addShelf: handleAddShelf,
+		addNonOperating: handleAddNonOperating,
+		deleteSelected: handleDeleteSelected
+	})
+</script>
+
+<style scoped>
+	.canvas-wrapper {
+		width: 100%;
+		height: 100%;
+		flex-direction: column;
+	}
+
+	.canvas-container {
+		position: relative;
+		width: 100%;
+		height: 300px;
+		justify-content: center;
+		align-items: center;
+	}
+
+	.canvas {
+		position: relative;
+		z-index: 0;
+		width: 100%;
+		height: 300px;
+	}
+
+	.focus-button {
+		position: absolute;
+		right: 16px;
+		bottom: 30px;
+		width: 32px;
+		height: 32px;
+		border-radius: 16px;
+		background-color: rgba(255, 255, 255, 0.85);
+		justify-content: center;
+		align-items: center;
+		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+		z-index: 1;
+	}
+
+	.focus-crosshair {
+		position: relative;
+		width: 22px;
+		height: 22px;
+	}
+
+	.focus-ring {
+		position: absolute;
+		left: 2px;
+		top: 2px;
+		width: 18px;
+		height: 18px;
+		box-sizing: border-box;
+		border: 2px solid #252525;
+		border-radius: 10px;
+	}
+
+	.focus-center {
+		position: absolute;
+		left: 9px;
+		top: 9px;
+		width: 4px;
+		height: 4px;
+		border-radius: 2px;
+		background-color: #252525;
+	}
+
+	.focus-tick {
+		position: absolute;
+		background-color: #252525;
+	}
+
+	.focus-tick-top {
+		left: 10.5px;
+		top: 0;
+		width: 1px;
+		height: 2px;
+	}
+
+	.focus-tick-bottom {
+		left: 10.5px;
+		top: 20px;
+		width: 1px;
+		height: 2px;
+	}
+
+	.focus-tick-left,
+	.focus-tick-right {
+		top: 10.5px;
+		width: 2px;
+		height: 1px;
+	}
+
+	.focus-tick-left {
+		left: 0;
+	}
+
+	.focus-tick-right {
+		left: 20px;
+	}
+</style>

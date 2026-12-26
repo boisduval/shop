@@ -6,67 +6,23 @@
 		<!-- 头部区域 (AppHeader) -->
 		<app-header :active-step="activeStep" :selected-template="activeStep === 0 ? '' : selectedTemplateName" :steps="steps"></app-header>
 
-		<!-- 步骤 0 的非滚动 Canvas 画布区域 (参考官方示例，放在滚动区域外) -->
-		<view v-show="activeStep === 0 && selectedShape !== 'free' && !show3dPreview"
-			class="preview-container preview-container-edit grid-bg">
-			<rect-canvas ref="rectCanvasRef" v-if="selectedShape === 'rect'" :cabinet-style="selectedCabinetStyle"
-				:params="drawingParams" :active-step="activeStep" @update:area="onAreaUpdate" @selection-change="onSelectionChange"></rect-canvas>
-			<trap-canvas ref="trapCanvasRef" v-if="selectedShape === 'trap' || selectedShape === 'rightTrap' || selectedShape === 'invTrap'" :shape-type="selectedShape" :cabinet-style="selectedCabinetStyle"
-				:params="drawingParams" :active-step="activeStep" @update:area="onAreaUpdate" @selection-change="onSelectionChange"></trap-canvas>
-		</view>
-		<view v-show="activeStep === 0 && selectedShape === 'free' && !show3dPreview"
-			class="preview-container preview-container-free-wrapper">
-			<free-canvas ref="freeCanvasRef" v-if="selectedShape === 'free'" :cabinet-style="selectedCabinetStyle"
-				:params="drawingParams" :active-step="activeStep" @update:area="onAreaUpdate" @selection-change="onSelectionChange"></free-canvas>
-		</view>
-
-		<!-- 3D 实时预览组件 -->
-		<three-d-preview v-if="show3dPreview" :room-data="activeRoomData"
-			@close="show3dPreview = false"></three-d-preview>
-
-		<!-- 中间滚动/内容区域 -->
-		<scroll-view class="content-scroll" :scroll-y="true">
-			<view class="content-inner">
-
-				<!-- 步骤 0：参数输入与配置区 -->
-				<view v-show="activeStep === 0" class="step-content">
-					<!-- 3D 预览与大门操作按钮行 -->
-					<view class="action-btn-row">
-						<button class="btn-action-item btn-add-door" @tap="handleAddDoor">
-							<text class="btn-action-text">新增大门</text>
-						</button>
-						<button class="btn-action-item btn-add-door" @tap="handleAddShelf"><text class="btn-action-text">新增货架</text></button>
-						<button class="btn-action-item btn-add-area" @tap="handleAddNonOperating"><text class="btn-action-text">新增非经营区域</text></button>
-						<button :class="['btn-action-item', hasDeletableSelection ? 'btn-delete-selected' : 'btn-delete-disabled']" :disabled="!hasDeletableSelection" @tap="handleDeleteSelected"><text class="btn-action-text">删除选中</text></button>
-						<button class="btn-action-item btn-3d" @tap="open3dPreview">
-							<image class="icon-3d" src="/static/3d-cube-white.svg"></image>
-							<text class="btn-action-text">3D 预览</text>
-						</button>
-					</view>
-					<view class="selector-wrapper">
-						<room-shape-selector v-model="selectedShape"></room-shape-selector>
-					</view>
-					<view class="selector-wrapper">
-						<cabinet-style-selector v-model="selectedCabinetStyle"></cabinet-style-selector>
-					</view>
-					<drawing-param-panel :shapeType="selectedShape" v-model="drawingParams"></drawing-param-panel>
-				</view>
-
+		<indoor-drawing class="drawing-host" ref="drawingRef" :active="activeStep === 0" @area-change="onAreaUpdate">
+			<template #before>
 				<!-- 步骤 1：选择模板 -->
 				<view v-show="activeStep === 1" class="step-content">
 					<view>
 						<template-selector v-model="selectedTemplateId" :templates="templatesList"></template-selector>
 					</view>
 				</view>
-
+			</template>
+			<template #after>
 				<!-- 步骤 2：填写表单 -->
 				<view v-show="activeStep === 2" class="step-content">
 					<form-step :template-value="selectedTemplateValue" :drawing-data="drawingData"
 						@update-form-data="updateFormData"></form-step>
 				</view>
-
-			</view>
-		</scroll-view>
+			</template>
+		</indoor-drawing>
 
 		<!-- 底部导航 (AppFooter) -->
 		<app-footer :active-step="activeStep" :steps="steps" @prev="prevStep" @next="nextStep"
@@ -79,115 +35,19 @@
 </template>
 
 <script setup lang="uts">
-	import { ref, computed, reactive, getCurrentInstance, watch } from 'vue'
+	import { ref, computed, getCurrentInstance, onUnmounted } from 'vue'
 	import { Record } from '../../utils/types'
+	import IndoorDrawing from '../../components/indoor-drawing/indoor-drawing.uvue'
+	import { DrawingResult } from '../../components/indoor-drawing/types'
 	import { templatesList } from '../../utils/templatesPreset'
 	import { generateAndSaveReport } from '../../utils/exportUtils'
-	import RectCanvas from '../../components/drawing-canvas/rect-canvas.uvue'
-	import TrapCanvas from '../../components/drawing-canvas/trap-canvas.uvue'
-	import FreeCanvas from '../../components/drawing-canvas/free-canvas.uvue'
-	import ThreeDPreview from '../../components/three-d-preview/three-d-preview.uvue'
 
 	const steps = ['绘制平面图', '选择模板', '填写表单']
 	const activeStep = ref(0)
 	const selectedTemplateId = ref(templatesList[0].id)
-	const selectedShape = ref('rect')
-	const selectedCabinetStyle = ref('default')
-	const drawingParams = ref<Record<string, any>>({
-		rectW: 40,
-		rectH: 30,
-		trapTop: 30,
-		trapBottom: 50,
-		trapH: 30,
-		trapOffset: 10
-	})
-
-	const rectCanvasRef = ref<ComponentPublicInstance | null>(null)
-	const trapCanvasRef = ref<ComponentPublicInstance | null>(null)
-	const freeCanvasRef = ref<ComponentPublicInstance | null>(null)
+	const drawingRef = ref<ComponentPublicInstance | null>(null)
 	const exportedDrawingImage = ref('')
 	const currentArea = ref(1200.0)
-	const hasDeletableSelection = ref(false)
-
-	const onSelectionChange = (hasSelection: boolean) => {
-		hasDeletableSelection.value = hasSelection
-	}
-
-	watch(selectedShape, (newShape) => {
-		hasDeletableSelection.value = false
-		if (newShape === 'invTrap') {
-			drawingParams.value['trapTop'] = 50
-			drawingParams.value['trapBottom'] = 30
-			drawingParams.value['trapOffset'] = -10
-		} else if (newShape === 'rightTrap') {
-			drawingParams.value['trapTop'] = 30
-			drawingParams.value['trapBottom'] = 50
-			drawingParams.value['trapOffset'] = 0
-		} else if (newShape === 'trap') {
-			drawingParams.value['trapTop'] = 30
-			drawingParams.value['trapBottom'] = 50
-			drawingParams.value['trapOffset'] = 10
-		}
-	})
-
-	const show3dPreview = ref(false)
-	const activeRoomData = ref<Record<string, any>>({})
-
-	const open3dPreview = () => {
-		let activeCanvasRef : any = null
-		if (selectedShape.value === 'rect') {
-			activeCanvasRef = rectCanvasRef.value
-		} else if (selectedShape.value === 'trap' || selectedShape.value === 'rightTrap' || selectedShape.value === 'invTrap') {
-			activeCanvasRef = trapCanvasRef.value
-		} else if (selectedShape.value === 'free') {
-			activeCanvasRef = freeCanvasRef.value
-		}
-
-		if (activeCanvasRef != null) {
-			const data = activeCanvasRef.$callMethod('get3dData') as Record<string, any> | null
-			if (data != null) {
-				activeRoomData.value = data
-				show3dPreview.value = true
-			} else {
-				uni.showToast({
-					title: '无法获取户型数据',
-					icon: 'none'
-				})
-			}
-		} else {
-			uni.showToast({
-				title: '画布未准备好',
-				icon: 'none'
-			})
-		}
-	}
-
-	const handleAddDoor = () => {
-		let activeCanvasRef : any = null
-		if (selectedShape.value === 'rect') {
-			activeCanvasRef = rectCanvasRef.value
-		} else if (selectedShape.value === 'trap' || selectedShape.value === 'rightTrap' || selectedShape.value === 'invTrap') {
-			activeCanvasRef = trapCanvasRef.value
-		} else if (selectedShape.value === 'free') {
-			activeCanvasRef = freeCanvasRef.value
-		}
-
-		if (activeCanvasRef != null) {
-			activeCanvasRef.$callMethod('addDoor')
-		}
-	}
-
-	const callActiveCanvas = (method : string) => {
-		let activeCanvasRef : any = null
-		if (selectedShape.value === 'rect') activeCanvasRef = rectCanvasRef.value
-		else if (selectedShape.value === 'trap' || selectedShape.value === 'rightTrap' || selectedShape.value === 'invTrap') activeCanvasRef = trapCanvasRef.value
-		else if (selectedShape.value === 'free') activeCanvasRef = freeCanvasRef.value
-		if (activeCanvasRef != null) activeCanvasRef.$callMethod(method)
-	}
-
-	const handleAddShelf = () => callActiveCanvas('addShelf')
-	const handleAddNonOperating = () => callActiveCanvas('addNonOperating')
-	const handleDeleteSelected = () => callActiveCanvas('deleteSelected')
 
 	// 计算选中的模板名称
 	const selectedTemplateName = computed(() : string => {
@@ -201,7 +61,7 @@
 		return found != null ? found.value : ''
 	})
 
-	// 第一步绘制平面图生成的数据
+	// 平面图实时面积与最近一次导出的图片
 	const drawingData = computed(() => {
 		return {
 			calculatedArea: currentArea.value,
@@ -220,48 +80,58 @@
 		currentArea.value = area
 	}
 
-	const selectTemplate = (id : number) => {
-		selectedTemplateId.value = id
+	let exporting = false
+	let exportId = 0
+	const cancelExport = () => {
+		if (!exporting) return
+		exportId++
+		exporting = false
+		uni.hideLoading()
 	}
+	onUnmounted(cancelExport)
 
 	const goHome = () => {
+		cancelExport()
 		uni.reLaunch({
 			url: '/pages/home/index'
 		})
 	}
 
 	const prevStep = () => {
+		cancelExport()
 		if (activeStep.value > 0) {
 			activeStep.value--
 		}
 	}
 
+	// 沿用原流程：无可用画布或返回空路径时仍进入模板选择，保留已有图片。
+	const finishDrawing = (path : string) => {
+		uni.hideLoading()
+		exporting = false
+		if (path !== '') exportedDrawingImage.value = path
+		activeStep.value++
+	}
+
+	const exportDrawing = () => {
+		if (exporting) return
+		exporting = true
+		const id = ++exportId
+		uni.showLoading({ title: '生成平面图中...' })
+		const drawing = drawingRef.value
+		if (drawing == null) {
+			finishDrawing('')
+			return
+		}
+		drawing.$callMethod('exportDrawing', (result : DrawingResult) => {
+			if (!exporting || id !== exportId || activeStep.value !== 0) return
+			currentArea.value = result.calculatedArea
+			finishDrawing(result.image)
+		})
+	}
+
 	const nextStep = () => {
 		if (activeStep.value === 0) {
-			uni.showLoading({
-				title: '生成平面图中...'
-			})
-			let activeCanvasRef : any = null
-			if (selectedShape.value === 'rect') {
-				activeCanvasRef = rectCanvasRef.value
-			} else if (selectedShape.value === 'trap' || selectedShape.value === 'rightTrap' || selectedShape.value === 'invTrap') {
-				activeCanvasRef = trapCanvasRef.value
-			} else if (selectedShape.value === 'free') {
-				activeCanvasRef = freeCanvasRef.value
-			}
-
-			if (activeCanvasRef != null) {
-				activeCanvasRef.$callMethod('exportImage', (path : string) => {
-					uni.hideLoading()
-					if (path !== '') {
-						exportedDrawingImage.value = path
-					}
-					activeStep.value++
-				})
-			} else {
-				uni.hideLoading()
-				activeStep.value++
-			}
+			exportDrawing()
 		} else if (activeStep.value < 2) {
 			activeStep.value++
 		} else {
@@ -312,177 +182,12 @@
 		z-index: -1;
 	}
 
-	.content-scroll {
+	.drawing-host {
 		flex: 1;
-	}
-
-
-	.content-inner {
-		padding: 16px 16px calc(120px + env(safe-area-inset-bottom));
+		min-height: 0;
 	}
 
 	.step-content {
 		width: 100%;
-	}
-
-	.card {
-		background-color: rgba(255, 255, 255, 0.9);
-		border-radius: 12px;
-		padding: 16px;
-		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-	}
-
-	.card-title {
-		font-size: 16px;
-		font-weight: bold;
-		color: #333333;
-		margin-bottom: 16px;
-	}
-
-
-
-	.canvas-placeholder {
-		height: 300px;
-		background-color: #f0f2f5;
-		border: 2px dashed #d9d9d9;
-		border-radius: 8px;
-		justify-content: center;
-		align-items: center;
-	}
-
-	.placeholder-text {
-		font-size: 16px;
-		color: #595959;
-		font-weight: bold;
-		margin-bottom: 8px;
-	}
-
-	.placeholder-subtext {
-		font-size: 12px;
-		color: #8c8c8c;
-	}
-
-	.selector-wrapper {
-		margin-bottom: 12px;
-		width: 100%;
-	}
-
-	.preview-container-free-wrapper {
-		margin: 0 8px;
-		width: calc(100% - 16px);
-	}
-
-	.btn-3d-preview {
-		width: 100%;
-		height: 40px;
-		margin: 0 0 16px;
-		background-image: linear-gradient(90deg, #3b82f6 0%, #4f46e5 100%);
-		border: none;
-		border-radius: 12px;
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
-		box-shadow: 0 4px 10px 0 rgba(59, 130, 246, 0.2);
-		transition: all 0.2s cubic-bezier(0.23, 1, 0.32, 1);
-	}
-
-	.btn-3d-preview:active {
-		transform: scale(0.95);
-		box-shadow: 0 2px 5px 0 rgba(59, 130, 246, 0.15);
-	}
-
-	.icon-3d {
-		width: 14px;
-		height: 14px;
-		margin-right: 6px;
-	}
-
-	.btn-3d-text {
-		color: #ffffff;
-		font-weight: bold;
-		font-size: 12px;
-	}
-
-	.action-btn-row {
-		flex-direction: row;
-		flex-wrap: wrap;
-		width: 100%;
-		margin: 0 0 16px;
-		gap: 8px;
-	}
-
-	.action-btn-row .btn-action-item {
-		flex-basis: 30%;
-		min-width: 30%;
-	}
-
-	.btn-action-item {
-		flex: 1;
-		height: 40px;
-		border: none;
-		border-radius: 12px;
-		display: flex;
-		flex-direction: row;
-		align-items: center;
-		justify-content: center;
-		box-shadow: 0 4px 10px 0 rgba(0, 0, 0, 0.05);
-	}
-
-	.btn-action-item::after {
-		border: none;
-	}
-
-	.btn-action-item:active {
-		transform: scale(0.95);
-	}
-
-	.btn-3d {
-		background-image: linear-gradient(90deg, #3b82f6 0%, #4f46e5 100%);
-		box-shadow: 0 4px 10px 0 rgba(59, 130, 246, 0.2);
-	}
-
-	.btn-add-door {
-		background-color: rgba(16, 185, 129, 0.15);
-		border: 1px solid rgba(16, 185, 129, 0.3);
-		box-shadow: none;
-		backdrop-filter: blur(10px);
-	}
-
-	.btn-add-door .btn-action-text {
-		color: #059669;
-	}
-
-	.btn-delete-selected .btn-action-text {
-		color: #dc2626;
-	}
-
-	.btn-add-area {
-		background-color: rgba(100, 116, 139, 0.15);
-		border: 1px solid rgba(100, 116, 139, 0.3);
-	}
-
-	.btn-add-area .btn-action-text {
-		color: #475569;
-	}
-
-	.btn-delete-selected {
-		background-color: rgba(239, 68, 68, 0.15);
-		border: 1px solid rgba(239, 68, 68, 0.3);
-	}
-
-	.btn-delete-disabled {
-		background-color: #F1F5F9;
-		border: 1px solid #E2E8F0;
-	}
-
-	.btn-delete-disabled .btn-action-text {
-		color: #94A3B8;
-	}
-
-	.btn-action-text {
-		color: #ffffff;
-		font-weight: bold;
-		font-size: 12px;
 	}
 </style>
