@@ -11,7 +11,6 @@
 			<!-- Titles -->
 			<view class="text-wrapper">
 				<text class="title-text" :class="modelValue === item.value ? 'text-active' : ''">{{ item.title }}</text>
-				<text class="sub-text">{{ item.sub }}</text>
 			</view>
 
 			<!-- Bottom active indicator line -->
@@ -25,7 +24,6 @@
 
 	export interface ShapeOption {
 		title : string
-		sub : string
 		value : string
 		iconUnselected : string
 		iconSelected : string
@@ -43,35 +41,30 @@
 	const options : ShapeOption[] = [
 		{
 			title: '矩形',
-			sub: '标准方形',
 			value: 'rect',
 			iconUnselected: '/static/rect-unselected.svg',
 			iconSelected: '/static/rect-selected.svg'
 		},
 		{
 			title: '梯形',
-			sub: '规则异形',
 			value: 'trap',
 			iconUnselected: '/static/trap-unselected.svg',
 			iconSelected: '/static/trap-selected.svg'
 		},
 		{
 			title: '直角梯形',
-			sub: '一侧直角',
 			value: 'rightTrap',
 			iconUnselected: '/static/rightTrap-unselected.svg',
 			iconSelected: '/static/rightTrap-selected.svg'
 		},
 		{
 			title: '倒梯形',
-			sub: '上宽下窄',
 			value: 'invTrap',
 			iconUnselected: '/static/invTrap-unselected.svg',
 			iconSelected: '/static/invTrap-selected.svg'
 		},
 		{
 			title: '自由绘制',
-			sub: '多边形',
 			value: 'free',
 			iconUnselected: '/static/free-unselected.svg',
 			iconSelected: '/static/free-selected.svg'
@@ -146,12 +139,6 @@
 	.text-active {
 		color: #3B66F5;
 		font-weight: bold;
-	}
-
-	.sub-text {
-		font-size: 9px;
-		color: #94a3b8;
-		margin-top: 1px;
 	}
 
 	.active-indicator {
