@@ -1,3 +1,12 @@
+export function lShapeError(width: number, height: number, cutWidth: number, cutHeight: number): string {
+	if (![width, height, cutWidth, cutHeight].every(value => Number.isFinite(value) && value > 0)) {
+		return '尺寸必须大于 0'
+	}
+	if (cutWidth >= width) return '缺角宽度必须小于总宽度'
+	if (cutHeight >= height) return '缺角高度必须小于总高度'
+	return ''
+}
+
 export interface TrapezoidPreset {
 	top: number
 	bottom: number

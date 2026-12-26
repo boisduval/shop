@@ -1,5 +1,5 @@
 import { computed, ref, watch } from 'vue'
-import { Record } from '../../../utils/types'
+import type { Record } from '../../../utils/types'
 import { calculatePolygonArea } from '../domain/geometry'
 import { getCanvasScale, getRoomVertices } from '../domain/roomLayout'
 import type { RoomFrame } from '../domain/frames'

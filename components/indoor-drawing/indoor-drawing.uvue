@@ -3,10 +3,12 @@
 		<!-- 画布在滚动区外，切换步骤和预览时保持挂载。 -->
 		<view v-show="activeStep === 1 && selectedShape !== 'free' && !show3dPreview"
 			class="preview-container preview-container-edit grid-bg">
-			<!-- 分开挂载以保留矩形和梯形之间的重置行为。 -->
+			<!-- 分开挂载以保留规则户型之间的重置行为。 -->
 			<standard-canvas canvas-id="rectCanvas" shape-type="rect" ref="rectCanvasRef" v-if="selectedShape === 'rect'" :cabinet-style="selectedCabinetStyle"
 				:params="drawingParams" :active-step="activeStep" @update:area="onAreaUpdate" @selection-change="onSelectionChange"></standard-canvas>
 			<standard-canvas canvas-id="trapCanvas" ref="trapCanvasRef" v-if="isTrapezoid(selectedShape)" :shape-type="selectedShape" :cabinet-style="selectedCabinetStyle"
+				:params="drawingParams" :active-step="activeStep" @update:area="onAreaUpdate" @selection-change="onSelectionChange"></standard-canvas>
+			<standard-canvas canvas-id="lShapeCanvas" ref="lShapeCanvasRef" v-if="selectedShape === 'lShape'" shape-type="lShape" :cabinet-style="selectedCabinetStyle"
 				:params="drawingParams" :active-step="activeStep" @update:area="onAreaUpdate" @selection-change="onSelectionChange"></standard-canvas>
 		</view>
 		<view v-show="activeStep === 1 && selectedShape === 'free' && !show3dPreview"
@@ -72,12 +74,14 @@
 	const activeStep = computed(() : number => props.active ? 1 : 0)
 	const rectCanvasRef = ref<ComponentPublicInstance | null>(null)
 	const trapCanvasRef = ref<ComponentPublicInstance | null>(null)
+	const lShapeCanvasRef = ref<ComponentPublicInstance | null>(null)
 	const freeCanvasRef = ref<ComponentPublicInstance | null>(null)
 
 	// 模板挂载和操作分发使用相同的户型判断。每次操作时读取当前实例。
 	const resolveCanvas = (shape: string) : ComponentPublicInstance | null => {
 		if (shape === 'rect') return rectCanvasRef.value
 		if (isTrapezoid(shape)) return trapCanvasRef.value
+		if (shape === 'lShape') return lShapeCanvasRef.value
 		if (shape === 'free') return freeCanvasRef.value
 		return null
 	}

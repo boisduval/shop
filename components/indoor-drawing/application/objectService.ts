@@ -2,7 +2,7 @@ import type { DrawingState } from './drawingState'
 import { type Door, type Selection, createNextShelf } from '../domain/objects'
 import { type Point, generateWallSegments, snapDoorToWall } from '../domain/geometry'
 
-export function createObjectService(state: DrawingState, props: { vertices: Point[] }, draw: () => void) {
+export function createObjectService(state: DrawingState, props: { vertices: Point[], shapeType?: string }, draw: () => void) {
 	const objects = state.objects
 
 	const getObjectBounds = () : { minX: number, minY: number, maxX: number, maxY: number } => {
@@ -23,6 +23,12 @@ export function createObjectService(state: DrawingState, props: { vertices: Poin
 		return { minX: minX, minY: minY, maxX: maxX, maxY: maxY }
 	}
 
+	// L 型右上方是缺角，右侧物件从内凹横墙下方开始摆放。
+	const rightSideTop = (minY: number) => {
+		if (props.shapeType === 'lShape' && props.vertices.length === 6) return props.vertices[2].y
+		return minY
+	}
+
 	const initCabinet = () => {
 		const bounds = getObjectBounds()
 		const x = props.vertices.length ? bounds.minX + 30 : 150
@@ -33,8 +39,13 @@ export function createObjectService(state: DrawingState, props: { vertices: Poin
 
 	const initRectObject = (kind: 'warehouse' | 'nonOperating') => {
 		const bounds = getObjectBounds()
-		const x = props.vertices.length ? bounds.maxX - 35 : 200
-		const y = props.vertices.length ? bounds.minY + 30 : 100
+		const top = rightSideTop(bounds.minY)
+		let x = props.vertices.length ? bounds.maxX - 35 : 200
+		let y = props.vertices.length ? top + 30 : 100
+		if (props.shapeType === 'lShape') {
+			if (kind === 'nonOperating') x = Math.max(bounds.minX + 25, x - 60)
+			y = top + Math.min(30, (bounds.maxY - top) / 2)
+		}
 		if (kind === 'warehouse') objects.warehouse = { x, y, angle: 0, scale: 1 }
 		if (kind === 'nonOperating') objects.nonOperating = { x, y, angle: 0, scale: 1, scaleY: 1 }
 	}
@@ -106,7 +117,13 @@ export function createObjectService(state: DrawingState, props: { vertices: Poin
 		const bounds = getObjectBounds()
 		const shelves = objects.shelves
 		const previous = shelves.length > 0 ? shelves[shelves.length - 1] : null
-		shelves.push(createNextShelf(bounds.maxX, bounds.minY, previous))
+		const shelf = createNextShelf(bounds.maxX, bounds.minY, previous)
+		if (previous == null && props.shapeType === 'lShape' && props.vertices.length === 6) {
+			// 首个货架放在左侧长边内，避免与右侧仓库重叠。
+			shelf.x = bounds.minX + Math.min(35, (props.vertices[1].x - bounds.minX) / 2)
+			shelf.y = bounds.minY + Math.min(75, (bounds.maxY - bounds.minY) / 2)
+		}
+		shelves.push(shelf)
 		select('shelf', shelves.length - 1)
 	}
 

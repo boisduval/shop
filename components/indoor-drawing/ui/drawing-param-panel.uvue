@@ -52,12 +52,23 @@
 				</view>
 			</view>
 		</view>
+		<view v-if="shapeType === 'lShape'" class="glass-card-form param-card">
+			<view v-for="field in lFields" :key="field.key" class="form-cell"
+				:class="field.key === 'cutHeight' ? 'form-cell-no-border' : ''">
+				<text class="form-cell-label">{{ field.label }} (m)</text>
+				<view class="form-cell-input-wrapper">
+					<input class="form-cell-input" type="digit" :placeholder="'请输入' + field.label"
+						:value="editingKey === field.key ? draft : modelValue[field.key]"
+						@input="e => onLInput(field.key, e)" @blur="finishLInput(field.key)" />
+				</view>
+			</view>
+		</view>
 	</view>
 </template>
 
 <script setup lang="uts">
-	import { isTrapezoid } from '../domain/shapes'
-	import { PropType } from 'vue'
+	import { isTrapezoid, lShapeError } from '../domain/shapes'
+	import { PropType, ref } from 'vue'
 	import { Record } from '../../../utils/types'
 
 	const props = defineProps({
@@ -72,6 +83,32 @@
 	})
 
 	const emit = defineEmits(['update:modelValue'])
+
+	const lFields = [
+		{ key: 'lWidth', label: '总宽度' },
+		{ key: 'lHeight', label: '总高度' },
+		{ key: 'cutWidth', label: '缺角宽度' },
+		{ key: 'cutHeight', label: '缺角高度' }
+	]
+	const editingKey = ref('')
+	const draft = ref('')
+	let inputError = ''
+
+	// 输入多位数时允许暂时不满足约束，画布只接收有效尺寸。
+	const onLInput = (key : string, e : InputEvent) => {
+		editingKey.value = key
+		draft.value = e.detail.value
+		const next = { ...props.modelValue }
+		next[key] = Number(draft.value)
+		inputError = lShapeError(next['lWidth'], next['lHeight'], next['cutWidth'], next['cutHeight'])
+		if (inputError === '') emit('update:modelValue', next)
+	}
+
+	const finishLInput = (key : string) => {
+		if (editingKey.value !== key) return
+		editingKey.value = ''
+		if (inputError !== '') uni.showToast({ title: inputError, icon: 'none' })
+	}
 
 	const onInput = (key : string, e : InputEvent) => {
 		const val = parseFloat(e.detail.value)

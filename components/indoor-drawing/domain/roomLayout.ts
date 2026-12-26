@@ -12,9 +12,9 @@ export function getCanvasScale(
 	canvasHeight: number,
 	padding: number
 ): number {
-	if (shapeType === 'rect') {
-		const rw = params['rectW'] as number
-		const rh = params['rectH'] as number
+	if (shapeType === 'rect' || shapeType === 'lShape') {
+		const rw = params[shapeType === 'rect' ? 'rectW' : 'lWidth'] as number
+		const rh = params[shapeType === 'rect' ? 'rectH' : 'lHeight'] as number
 		if (rw <= 0 || rh <= 0) return 40.0
 		const scaleX = (canvasWidth - padding * 2) / rw
 		const scaleY = (canvasHeight - padding * 2) / rh
@@ -59,6 +59,21 @@ export function getRoomVertices(
 		vertices.push({ x: x0 + sw, y: y0 } as Point)
 		vertices.push({ x: x0 + sw, y: y0 + sh } as Point)
 		vertices.push({ x: x0, y: y0 + sh } as Point)
+	} else if (shapeType === 'lShape') {
+		const left = (canvasWidth - params['lWidth'] * scale) / 2
+		const top = (canvasHeight - params['lHeight'] * scale) / 2
+		const right = canvasWidth - left
+		const bottom = canvasHeight - top
+		const innerX = right - params['cutWidth'] * scale
+		const innerY = top + params['cutHeight'] * scale
+
+		// 从左上角顺时针，第二、三条边围出右上缺角。
+		vertices.push({ x: left, y: top } as Point)
+		vertices.push({ x: innerX, y: top } as Point)
+		vertices.push({ x: innerX, y: innerY } as Point)
+		vertices.push({ x: right, y: innerY } as Point)
+		vertices.push({ x: right, y: bottom } as Point)
+		vertices.push({ x: left, y: bottom } as Point)
 	} else if (isTrapezoid(shapeType)) {
 		const tt = params['trapTop'] as number
 		const tb = params['trapBottom'] as number

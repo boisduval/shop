@@ -16,7 +16,11 @@ export function useDrawing(
 		trapTop: 30,
 		trapBottom: 50,
 		trapH: 30,
-		trapOffset: 10
+		trapOffset: 10,
+		lWidth: 40,
+		lHeight: 30,
+		cutWidth: 15,
+		cutHeight: 12
 	})
 
 	const currentArea = ref(1200.0)

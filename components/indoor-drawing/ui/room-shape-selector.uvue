@@ -52,6 +52,12 @@
 			iconSelected: '/static/trap-selected.svg'
 		},
 		{
+			title: 'L 型',
+			value: 'lShape',
+			iconUnselected: '/static/l-shape-unselected.svg',
+			iconSelected: '/static/l-shape-selected.svg'
+		},
+		{
 			title: '自由绘制',
 			value: 'free',
 			iconUnselected: '/static/free-unselected.svg',

@@ -31,6 +31,10 @@
 	import { toThreeData } from '../infrastructure/three/threeAdapter'
 
 	const props = defineProps({
+		shapeType: {
+			type: String,
+			default: 'free'
+		},
 		canvasId: {
 			type: String,
 			required: true

@@ -50,9 +50,8 @@ test('重新进入梯形时重置预设参数和选择状态，保留高度', as
 	assert.equal(drawing.hasDeletableSelection.value, false)
 	drawing.selectedShape.value = 'trap'
 	await nextTick()
-	assert.deepEqual(drawing.drawingParams.value, {
-		rectW: 40, rectH: 30, trapTop: 30, trapBottom: 50, trapOffset: 10, trapH: 24
-	})
+	const { trapTop, trapBottom, trapOffset, trapH } = drawing.drawingParams.value
+	assert.deepEqual([trapTop, trapBottom, trapOffset, trapH], [30, 50, 10, 24])
 })
 
 test('梯形沿用用户设置的偏移和上下底尺寸', async () => {
@@ -143,7 +142,7 @@ test('自由画布的顶点优先于物件，物件拖动不会平移视口', ()
 
 test('所有户型的门和墙在缩放后等厚，门长度仍随视口缩放', async t => {
 	const { renderScene } = await import('../components/indoor-drawing/infrastructure/canvas/renderer.ts')
-	const { renderRect, renderTrap } = await import('../components/indoor-drawing/infrastructure/canvas/roomRenderer.ts')
+	const { renderRect, renderTrap, renderLShape } = await import('../components/indoor-drawing/infrastructure/canvas/roomRenderer.ts')
 	const { renderFree } = await import('../components/indoor-drawing/infrastructure/canvas/freeRenderer.ts')
 	const { WALL_WIDTH, DOOR_HANDLE_DISTANCE } = await import('../components/indoor-drawing/domain/objects.ts')
 	const { hitTest } = await import('../components/indoor-drawing/domain/hitTest.ts')
@@ -153,9 +152,13 @@ test('所有户型的门和墙在缩放后等厚，门长度仍随视口缩放',
 	scene.objects.doors.push({ x: 100, y: 0, width: 40, angle: 0 })
 	const params = { rectW: 40, rectH: 30, trapTop: 30, trapBottom: 50, trapOffset: 10, trapH: 30 }
 
-	for (const shape of ['rect', 'trap', 'free']) {
-		const render = shape === 'free' ? renderFree : shape === 'rect' ? renderRect : renderTrap
-		const frame = { shape, params, scale: 4, area: 1200, vertices: square(), points: square(), isClosed: true }
+	const renderers = { rect: renderRect, trap: renderTrap, lShape: renderLShape, free: renderFree }
+	const { getRoomVertices } = await import('../components/indoor-drawing/domain/roomLayout.ts')
+	for (const [shape, render] of Object.entries(renderers)) {
+		const vertices = shape === 'lShape'
+			? getRoomVertices(shape, { lWidth: 40, lHeight: 30, cutWidth: 15, cutHeight: 12 }, 360, 300, 4)
+			: square()
+		const frame = { shape, params, scale: 4, area: 1200, vertices, points: square(), isClosed: true }
 		for (const zoom of [0.25, 1, 1.55, 2, 4]) {
 			let wall, door
 			const ctx = new Proxy({
@@ -171,5 +174,66 @@ test('所有户型的门和墙在缩放后等厚，门长度仍随视口缩放',
 			const hit = hitTest(scene.objects, selected, 100, -DOOR_HANDLE_DISTANCE / zoom, zoom)
 			assert.equal(hit.action, 'rotate')
 		}
+	}
+})
+
+test('L 型按右上缺角绘制，六条墙可吸附，预览和导出使用当前轮廓和面积', async t => {
+	const { useRoom } = await import('../components/indoor-drawing/application/useRoom.ts')
+	const { generateWallSegments, snapDoorToWall } = await import('../components/indoor-drawing/domain/geometry.ts')
+	const { renderLShape } = await import('../components/indoor-drawing/infrastructure/canvas/roomRenderer.ts')
+	const { toThreeData } = await import('../components/indoor-drawing/infrastructure/three/threeAdapter.ts')
+	const drawing = useDrawing(shape => ({
+		$callMethod(method, done) {
+			assert.equal(shape, 'lShape')
+			assert.equal(method, 'exportImage')
+			done('plan.png')
+		}
+	}), () => {})
+	drawing.selectedShape.value = 'lShape'
+	const room = useRoom(() => drawing.selectedShape.value, () => drawing.drawingParams.value, drawing.onAreaUpdate)
+	const frame = room.getFrame(480, 380)
+	assert.equal(frame.area, 1020)
+	assert.deepEqual(frame.vertices.map(p => [p.x, p.y]), [
+		[40, 40], [290, 40], [290, 160], [440, 160], [440, 340], [40, 340]
+	])
+	const walls = generateWallSegments(frame.vertices)
+	assert.equal(walls.length, 6)
+	for (const { p1, p2 } of walls) {
+		const x = (p1.x + p2.x) / 2
+		const y = (p1.y + p2.y) / 2
+		const snap = snapDoorToWall({ x: x + (p1.x === p2.x ? 3 : 0), y: y + (p1.y === p2.y ? 3 : 0) }, walls)
+		assert.deepEqual([snap.isSnapped, snap.x, snap.y], [true, x, y])
+	}
+	const state = createDrawingState()
+	const service = createObjectService(state, { vertices: frame.vertices, shapeType: 'lShape' }, () => {})
+	service.initialize()
+	service.handleAddShelf()
+	service.handleAddNonOperating()
+	const preview = toThreeData(state, frame.vertices, 'default')
+	assert.deepEqual(preview.vertices, frame.vertices)
+	for (const item of [preview.warehouse, preview.shelf, preview.nonOperatingArea]) {
+		assert.ok(item.x > 40 && item.x < 440 && item.y > 40 && item.y < 340)
+		assert.ok(item.x < 290 || item.y > 160)
+	}
+	globalThis.uni = { getWindowInfo: () => ({ pixelRatio: 2 }) }
+	t.after(() => { delete globalThis.uni })
+	const labels = []
+	const ctx = new Proxy({ fillText(text) { labels.push(text) } }, {
+		get: (target, key) => target[key] ?? (() => {})
+	})
+	renderLShape(ctx, 480, 380, frame, 3.5)
+	assert.deepEqual(labels, ['25m', '12m', '15m', '18m', '40m', '30m', 'S = 1020.00㎡'])
+	drawing.drawingParams.value.cutWidth = 12.5
+	await nextTick()
+	assert.equal(room.getFrame(480, 380).area, 1050)
+	const result = await new Promise(resolve => drawing.exportDrawing(resolve))
+	assert.deepEqual(result, { image: 'plan.png', calculatedArea: 1050 })
+})
+
+test('L 型尺寸必须为正数，缺角不能占满整条边', async () => {
+	const { lShapeError } = await import('../components/indoor-drawing/domain/shapes.ts')
+	assert.equal(lShapeError(10, 8, 4.5, 3), '')
+	for (const values of [[0, 8, 4, 3], [10, 8, -1, 3], [10, 8, 10, 3], [10, 8, 4, 9], [10, NaN, 4, 3]]) {
+		assert.ok(lShapeError(...values))
 	}
 })

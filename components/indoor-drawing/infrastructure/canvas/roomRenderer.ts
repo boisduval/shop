@@ -81,3 +81,38 @@ export function renderTrap(ctx: CanvasRenderingContext2D, width: number, height:
 	// 面积数据标注
 	drawAreaText(ctx, room.area, width, height)
 }
+
+export function renderLShape(ctx: CanvasRenderingContext2D, width: number, height: number, room: RoomFrame, wallWidth: number) {
+	const vertices = room.vertices
+	if (vertices.length !== 6) return
+	drawRoomOutline(ctx, vertices, wallWidth)
+
+	ctx.save()
+	ctx.fillStyle = COLOR_TEXT
+	ctx.font = 'bold 12px sans-serif'
+	ctx.textAlign = 'center'
+	ctx.textBaseline = 'middle'
+	for (let i = 0; i < vertices.length; i++) {
+		const start = vertices[i]
+		const end = vertices[(i + 1) % vertices.length]
+		const dx = end.x - start.x
+		const dy = end.y - start.y
+		const length = Math.abs(dx) + Math.abs(dy)
+		if (length === 0) continue
+		// 顺时针轮廓沿外法线偏移，内凹两边的尺寸落在缺角内。
+		const x = (start.x + end.x) / 2 + 14 * dy / length
+		const y = (start.y + end.y) / 2 - 14 * dx / length
+		ctx.save()
+		ctx.translate(x, y)
+		if (dy !== 0) ctx.rotate(-Math.PI / 2)
+		ctx.fillText(Number((length / room.scale).toFixed(6)) + 'm', 0, 0)
+		ctx.restore()
+	}
+	ctx.restore()
+
+	ctx.save()
+	const dpr = uni.getWindowInfo().pixelRatio
+	ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+	drawAreaText(ctx, room.area, width, height)
+	ctx.restore()
+}
