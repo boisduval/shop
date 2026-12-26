@@ -95,7 +95,7 @@
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		height: 84px;
+		height: 64px;
 		border-radius: 12px;
 		transition: all 0.3s;
 		background-color: transparent;
