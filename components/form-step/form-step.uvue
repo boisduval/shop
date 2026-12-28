@@ -21,7 +21,7 @@
 							v-model="formData[field.key]" :placeholder="field.placeholder || '请输入'" @input="onInput" />
 						<view v-else class="form-cell-input-wrapper">
 							<!-- 如果包含 date 字段，自动应用 readonly (disabled) -->
-							<input class="form-cell-input" :type="field.type === 'number' ? 'number' : 'text'"
+							<input class="form-cell-input" :type="field.type || 'text'"
 								v-model="formData[field.key]" :placeholder="field.placeholder || '请输入'"
 								:disabled="field.key === 'date'" @input="onInput" />
 

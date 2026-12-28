@@ -2,7 +2,7 @@ export interface FormField {
 	key : string
 	label : string
 	placeholder ?: string
-	type ?: 'text' | 'number' | 'textarea'
+	type ?: 'text' | 'number' | 'digit' | 'textarea'
 	suffix ?: string
 }
 
@@ -191,6 +191,31 @@ export const templatesPreset = {
 			{ key: 'nearest_license_no', label: '最近零售点许可证号', placeholder: '请输入许可证号', type: 'text' },
 			{ key: 'nearest_shop_name', label: '最近零售店名称', placeholder: '请输入名称', type: 'text' },
 			{ key: 'nearest_distance', label: '间距', placeholder: '请输入间距', type: 'number', suffix: '米' },
+			{ key: 'street_address', label: '所属网格', placeholder: '请输入所属网格', type: 'text' },
+			{ key: 'layout_capacity', label: '布局容量', placeholder: '请输入容量', type: 'number' },
+			{ key: 'existing_shops', label: '已设置零售店', placeholder: '请输入数量', type: 'number' },
+			{ key: 'license_count', label: '不受限制办证数', placeholder: '请输入不受限制办证数', type: 'number' },
+			{ key: 'waiting_count', label: '轮候人数', placeholder: '请输入轮候人数', type: 'number' },
+		],
+	},
+	reject_school: {
+		id: 9,
+		name: '不予受理（学校）',
+		value: 'reject_school',
+		content: [
+			'{%location_map}',
+			'1、申请人 {applicant_name} 申办烟草零售许可证的经营场所为固定的商业门面，核定经营场所为一楼，经营面积 {business_area} 平方米；',
+			'2、该经营场所周围50米范围内有 {school_name} 进出通道口，间距为 {school_distance} 米；',
+			'3、该经营场所距离40米内无其他持证户；',
+			'4、该经营场所位置不属于规模较大，容易形成卷烟批发的集贸市场，货物集散中心，物流园区等区域；',
+			'5、该经营场所位于湖南省邵阳市武冈市 {street_address} 单元格范围内，布局容量 {layout_capacity} 个，已设置零售店 {existing_shops} 个，不受合理容量限制办证数 {license_count} 个，轮候人数 {waiting_count} 个。',
+			'6、依据《邵阳市烟草制品零售点布局规划(2025年修订)》第四章禁设情形第十五条第一款：中小学校校内、幼儿园园内或者位于中小学、幼儿园 进出通道口距离 50 米范围内；该店不符合办证条件。',
+		],
+		fields: [
+			{ key: 'applicant_name', label: '申请人', placeholder: '请输入姓名', type: 'text' },
+			{ key: 'business_area', label: '经营面积', placeholder: '请输入面积', type: 'number', suffix: '㎡' },
+			{ key: 'school_name', label: '学校名称', placeholder: '请输入学校全称', type: 'text' },
+			{ key: 'school_distance', label: '与学校进出通道口间距', placeholder: '请输入间距', type: 'digit', suffix: '米' },
 			{ key: 'street_address', label: '所属网格', placeholder: '请输入所属网格', type: 'text' },
 			{ key: 'layout_capacity', label: '布局容量', placeholder: '请输入容量', type: 'number' },
 			{ key: 'existing_shops', label: '已设置零售店', placeholder: '请输入数量', type: 'number' },
