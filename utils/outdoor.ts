@@ -101,7 +101,8 @@ function intervalText(m: Marker) {
 
 function calloutMarkers(markers: Marker[]) {
 	const shops = markers.filter(m => m.kind == '附近店铺' || m.kind == '被勘验店铺')
-	return shops.concat(markers.filter(m => m.kind == '学校' && (!!m.name || !!m.entranceDistance)))
+	return shops.concat(markers.filter(m =>
+		(m.kind == '学校' && (!!m.name || !!m.entranceDistance)) || (m.kind == '参照点' && !!m.name)))
 }
 
 function pointerAnchor(label: Box, marker: Point): Point {
@@ -372,7 +373,8 @@ export function renderMap(ctx: CanvasRenderingContext2D, road: Segment[], marker
 		const hospital = m.kind == '医院'
 		const school = m.kind == '学校'
 		const nearby = m.kind == '附近店铺'
-		const radius = hospital || school ? 14 : 10
+		const reference = m.kind == '参照点'
+		const radius = hospital || school || reference ? 14 : 10
 		if (focused) {
 			ctx.scale(1.2,1.2)
 			const bubbleRadius = radius+5
@@ -383,7 +385,8 @@ export function renderMap(ctx: CanvasRenderingContext2D, road: Segment[], marker
 		}
 		ctx.beginPath()
 		ctx.arc(0,0,radius,0,Math.PI*2)
-		ctx.fillStyle = hospital ? '#e8443f' : school ? '#2f86dd' : nearby ? '#fff' : '#f97316'
+		const referenceColor = '#7c3fbd'
+		ctx.fillStyle = hospital ? '#e8443f' : school ? '#2f86dd' : reference ? referenceColor : nearby ? '#fff' : '#f97316'
 		ctx.fill()
 		ctx.strokeStyle = nearby ? '#16a34a' : '#fff'
 		ctx.lineWidth = nearby ? 3 : 2
@@ -402,6 +405,18 @@ export function renderMap(ctx: CanvasRenderingContext2D, road: Segment[], marker
 			ctx.fill()
 			ctx.fillRect(-5,3,10,4)
 			ctx.fillRect(8,-3,1,9)
+		}
+		if (reference) {
+			ctx.beginPath()
+			ctx.moveTo(0,-9)
+			ctx.lineTo(9,0)
+			ctx.lineTo(0,9)
+			ctx.lineTo(-9,0)
+			ctx.fill()
+			ctx.beginPath()
+			ctx.arc(0,0,3,0,Math.PI*2)
+			ctx.fillStyle = referenceColor
+			ctx.fill()
 		}
 		ctx.restore()
 		if (hospital) {

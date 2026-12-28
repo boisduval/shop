@@ -2,6 +2,24 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { renderMap, layout, mapLabels, dragPosition, makeRoad, transformRoad, place, roadAt, roadTypes, formatDistance } from '../utils/outdoor.ts'
 
+test('a reference point draws its own symbol and a name-only callout', () => {
+	const road = makeRoad(0)
+	const shop = { kind:'被勘验店铺',x:85,y:115,name:'店铺',distance:'' }
+	const point = place([shop],{ kind:'参照点',name:'公交站',distance:'' },road)
+	assert.ok(point)
+	const markers = [shop,point]
+	const labels = mapLabels(markers,road)
+	assert.equal(labels.length,2)
+	assert.equal(labels[1].h,26)
+	const calls = []
+	const ctx = new Proxy({measureText:()=>({width:70})}, { get: (o,key) => o[key] ?? ((...args) => calls.push([key,...args])) })
+	renderMap(ctx,road,markers,labels,'',-1)
+	assert.deepEqual(calls.filter(c => c[0] === 'fillText' && c[1] === point.name),[
+		['fillText',point.name,labels[1].x,labels[1].y,labels[1].w-12]
+	])
+	assert.ok(calls.some(c => c[0] === 'moveTo' && c[1] === 0 && c[2] === -9))
+})
+
 test('dragging across markers and the compass keeps callouts and allows new markers', () => {
 	const road = makeRoad(0)
 	const shop = { kind:'被勘验店铺',x:76,y:42,name:'店铺',distance:'30.00' }

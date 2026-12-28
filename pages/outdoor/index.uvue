@@ -23,6 +23,7 @@
 						<view v-if="k == '附近店铺'" class="dot nearby symbol"></view>
 						<text v-if="k == '医院'" class="hospital symbol">+</text>
 						<image v-if="k == '学校'" class="school symbol" src="/static/school.svg"></image>
+						<image v-if="k == '参照点'" class="symbol" src="/static/reference-point.svg"></image>
 						<text class="caption" :class="{ blue: kind == k }">{{ k }}</text>
 					</view>
 				</view>
@@ -96,7 +97,7 @@ const windowInfo = uni.getWindowInfo()
 const available = windowInfo.windowHeight - (windowInfo.safeAreaInsets?.bottom ?? 0) - 324
 const side = Math.floor(Math.min(480,windowInfo.windowWidth-36,Math.max(235,available)))
 const type = ref(0)
-const kinds = ['附近店铺','医院','学校']
+const kinds = ['附近店铺','学校','医院','参照点']
 const kind = ref(kinds[0])
 const angle = ref('0')
 const flipX = ref(false)
@@ -109,12 +110,14 @@ function initialMarkers(): Marker[] {
 const markers = ref<Marker[]>(initialMarkers())
 let labels = mapLabels(markers.value,road.value)
 const selected = ref(-1)
+function canEditMarker(marker: Marker): boolean {
+	return marker.kind == '被勘验店铺' || marker.kind == '附近店铺' || marker.kind == '学校' || marker.kind == '参照点'
+}
 const hint = computed(() => {
 	if (panel.value == 0) return '双击道路输入路名'
 	if (selected.value < 0) return '拖动调整位置，点选后删除'
 	if (selected.value == 0) return '双击编辑名称'
-	const marker = markers.value[selected.value]
-	if (marker.kind == '附近店铺' || marker.kind == '学校') return '双击编辑'
+	if (canEditMarker(markers.value[selected.value])) return '双击编辑'
 	return ''
 })
 function switchTab(i: number) {
@@ -274,6 +277,7 @@ let editingSegment = -1
 let editingShop = -1
 const dialogTitle = computed(() => {
 	if (dialogMode.value == 'inspected') return '被勘验店铺名称'
+	if (dialogMode.value == 'reference') return '参照点名称'
 	if (dialogMode.value == 'interval') return '与被勘验店铺名称间距'
 	if (dialogMode.value == 'schoolName') return '学校名称'
 	if (dialogMode.value == 'school') return '进出通道口距离被核查店铺'
@@ -305,9 +309,12 @@ function openMarkerEditor(index: number) {
 	editingShop = index
 	const marker = index < 0 ? null : markers.value[index]
 	nameInput.value = marker?.name ?? ''
-	if ((marker?.kind ?? kind.value) == '学校') {
+	const markerKind = marker?.kind ?? kind.value
+	if (markerKind == '学校') {
 		distanceInput.value = marker?.entranceDistance ?? ''
 		dialogMode.value = 'schoolName'
+	} else if (markerKind == '参照点') {
+		dialogMode.value = 'reference'
 	} else {
 		distanceInput.value = index == 0 ? '' : markers.value[0].distance
 		dialogMode.value = index == 0 ? 'inspected' : 'name'
@@ -338,8 +345,12 @@ function confirmDialog() {
 		} else {
 			markers.value[0].distance = value
 		}
-	} else if (dialogMode.value == 'inspected') {
-		markers.value[0].name = name
+	} else if (dialogMode.value == 'inspected' || dialogMode.value == 'reference') {
+		if (editingShop < 0) {
+			if (insert(name)) cancelDialog()
+			return
+		}
+		markers.value[editingShop].name = name
 	} else if (dialogMode.value == 'road') {
 		templateRoad.value[editingSegment].name = name
 	}
@@ -419,7 +430,7 @@ function end() {
 	if (moved) return cancel()
 	const shop = dragging
 	dragging = -1
-	if (shop > 0 && markers.value[shop].kind != '附近店铺' && markers.value[shop].kind != '学校') return cancel()
+	if (shop >= 0 && !canEditMarker(markers.value[shop])) return cancel()
 	const i = shop >= 0 ? shop : roadAt(origin,road.value)
 	if (i < 0) return cancel()
 	const target = (shop >= 0 ? 'shop:' : 'road:') + i
