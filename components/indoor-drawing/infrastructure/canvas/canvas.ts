@@ -1,5 +1,5 @@
 import { type BoxKind, BOX_SIZE, HANDLE_GAP, DOOR_HANDLE_DISTANCE, controlBounds } from '../../domain/objects'
-import type { Point } from '../../domain/geometry'
+import type { Point, WallSegment } from '../../domain/geometry'
 import { renderControlIcon } from './controlIcon'
 
 // 颜色常量定义
@@ -15,6 +15,39 @@ const COLOR_DOOR = objectStyles.door.color
 export const COLOR_TEXT = '#64748B'
 export const COLOR_WALL_FILL = '#EAEAEA'
 export const COLOR_WALL_STROKE = '#8A8A8A'
+
+export function drawHatchedWall(ctx: CanvasRenderingContext2D, wall: WallSegment, zoom: number) {
+	const dx = wall.p2.x - wall.p1.x
+	const dy = wall.p2.y - wall.p1.y
+	const length = Math.sqrt(dx * dx + dy * dy)
+	const half = 6 / zoom
+	const step = 7 / zoom
+	ctx.save()
+	ctx.translate(wall.p1.x, wall.p1.y)
+	ctx.rotate(wall.angle)
+	ctx.beginPath()
+	ctx.rect(0, -half, length, 2 * half)
+	ctx.fillStyle = '#FFFFFF'
+	ctx.fill()
+	ctx.strokeStyle = '#666666'
+	ctx.lineWidth = 1 / zoom
+	ctx.stroke()
+	ctx.clip()
+
+	// 保留裁剪框，恢复画布方向。x + y 为常量的线始终向左下倾斜。
+	ctx.rotate(-wall.angle)
+	const top = Math.min(0, dy) - half
+	const bottom = Math.max(0, dy) + half
+	const start = Math.min(0, dx + dy) - 2 * half
+	const end = Math.max(0, dx + dy) + 2 * half
+	ctx.beginPath()
+	for (let k = start; k <= end; k += step) {
+		ctx.moveTo(k - top, top)
+		ctx.lineTo(k - bottom, bottom)
+	}
+	ctx.stroke()
+	ctx.restore()
+}
 
 // 柜体、货架和区域共用绘制顺序及操作手柄。
 export function drawCabinet(

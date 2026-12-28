@@ -24,6 +24,38 @@ const { useFreeDrawing } = await import('../components/indoor-drawing/applicatio
 
 const square = () => [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 200 }, { x: 0, y: 200 }]
 
+test('标准和自由画布在闭合后绘制整条斜线墙，移走、删除后恢复', async () => {
+	const { renderScene } = await import('../components/indoor-drawing/infrastructure/canvas/renderer.ts')
+	const state = createDrawingState()
+	state.objects.cabinetVisible = false
+	const calls = []
+	const ctx = new Proxy({ canvas: { offsetWidth: 320, offsetHeight: 320 } }, {
+		get: (target, key) => target[key] ?? ((...args) => calls.push([key, ...args]))
+	})
+	for (const freeViewport of [false, true]) {
+		const props = { vertices: square(), isClosed: true, freeViewport, drawFn() {} }
+		const draw = () => {
+			calls.length = 0
+			renderScene(ctx, props, state, { zoom: 2, panX: 0, panY: 0 })
+			return calls.findIndex(call => call[0] === 'clip')
+		}
+		state.objects.nonOperating = { x: 100, y: -34, scale: 1, scaleY: 2, angle: 0 }
+		const clip = draw()
+		assert.ok(clip > 0)
+		assert.deepEqual(calls[clip - 3], ['rect', 0, -3, 200, 6])
+		const [, x, y] = calls[clip + 3]
+		const [, x2, y2] = calls[clip + 4]
+		assert.ok(x2 < x && y2 > y && x + y === x2 + y2)
+		props.isClosed = false
+		assert.equal(draw(), -1)
+		props.isClosed = true
+		state.objects.nonOperating.y = -60
+		assert.equal(draw(), -1)
+		state.objects.nonOperating = null
+		assert.equal(draw(), -1)
+	}
+})
+
 test('删除未手动移动的默认门后，修改尺寸不会重新生成门', () => {
 	const state = createDrawingState()
 	const props = { vertices: square() }

@@ -1,10 +1,13 @@
-import { drawDoor, drawCabinet, drawLegends } from './canvas'
+import { drawDoor, drawCabinet, drawLegends, drawHatchedWall } from './canvas'
+import { connectedWalls, type Point } from '../../domain/geometry'
+import { BOX_SIZE } from '../../domain/objects'
 import type { Viewport } from '../../domain/viewport'
 import { WALL_WIDTH, boxHeightScale, type BoxKind, type BoxObject, type DrawingObjects, type HitResult, type Selection } from '../../domain/objects'
 
 type DrawLayer = (ctx: CanvasRenderingContext2D, width: number, height: number, wallWidth: number) => void
 
 export interface CanvasLayers {
+	vertices: Point[]
 	drawFn: DrawLayer
 	drawLabelsFn?: (ctx: CanvasRenderingContext2D, width: number, height: number) => void
 	isClosed: boolean
@@ -42,7 +45,13 @@ export function renderScene(ctx: CanvasRenderingContext2D, props: CanvasLayers, 
 		for (let i = 0; i < objects.shelves.length; i++) {
 			drawBox('shelf', objects.shelves[i], i)
 		}
-		if (objects.nonOperating != null) drawBox('nonOperating', objects.nonOperating)
+		const area = objects.nonOperating
+		if (area != null) {
+			drawBox('nonOperating', area)
+			const walls = connectedWalls(props.vertices, area, BOX_SIZE.width * area.scale,
+				BOX_SIZE.height * boxHeightScale(area), area.angle, viewport.zoom)
+			for (const wall of walls) drawHatchedWall(ctx, wall, viewport.zoom)
+		}
 		for (let i = 0; i < objects.doors.length; i++) {
 			const door = objects.doors[i]
 			const action = interaction?.kind === 'door' && interaction.index === i ? interaction.action : ''

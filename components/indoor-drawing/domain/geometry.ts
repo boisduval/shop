@@ -107,3 +107,54 @@ export function generateWallSegments(vertices: Point[]): WallSegment[] {
 	}
 	return segments
 }
+
+const WALL_GAP = 10
+const MIN_CONTACT = 5
+
+// 只统计落在墙边容差带内的矩形部分，避免旋转后的外接框误触相邻墙。
+export function connectedWalls(vertices: Point[], center: Point, width: number, height: number, angle: number, zoom: number): WallSegment[] {
+	const result: WallSegment[] = []
+	const gap = WALL_GAP / zoom
+	const minLength = MIN_CONTACT / zoom
+	for (const wall of generateWallSegments(vertices)) {
+		const dx = center.x - wall.p1.x
+		const dy = center.y - wall.p1.y
+		const cos = Math.cos(wall.angle)
+		const sin = Math.sin(wall.angle)
+		const length = (wall.p2.x - wall.p1.x) * cos + (wall.p2.y - wall.p1.y) * sin
+		if (length < minLength) continue
+
+		// 以墙起点为原点，x 沿墙，y 为到墙的有向距离。
+		const x = dx * cos + dy * sin
+		const y = dy * cos - dx * sin
+		const c = Math.cos(angle - wall.angle)
+		const s = Math.sin(angle - wall.angle)
+		const u = { x: width * c / 2, y: width * s / 2 }
+		const v = { x: -height * s / 2, y: height * c / 2 }
+		const corners = [
+			{ x: x - u.x - v.x, y: y - u.y - v.y },
+			{ x: x + u.x - v.x, y: y + u.y - v.y },
+			{ x: x + u.x + v.x, y: y + u.y + v.y },
+			{ x: x - u.x + v.x, y: y - u.y + v.y }
+		]
+		let left = length
+		let right = 0
+		for (let i = 0; i < 4; i++) {
+			const a = corners[i]
+			const b = corners[(i + 1) % 4]
+			if (Math.abs(a.y) <= gap + 1e-8) {
+				left = Math.min(left, a.x)
+				right = Math.max(right, a.x)
+			}
+			// 加入矩形边与容差带两侧的交点。
+			for (const limit of [-gap, gap]) {
+				if ((a.y < limit) === (b.y < limit)) continue
+				const hit = a.x + (b.x - a.x) * (limit - a.y) / (b.y - a.y)
+				left = Math.min(left, hit)
+				right = Math.max(right, hit)
+			}
+		}
+		if (Math.min(length, right) - Math.max(0, left) >= minLength - 1e-8) result.push(wall)
+	}
+	return result
+}
