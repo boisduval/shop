@@ -1,0 +1,70 @@
+import { ref } from 'vue'
+
+function remoteImage(filename : string) {
+	const url = 'https://gitee.com/wafaa/my-assets/raw/main/' + filename
+	const src = ref(url)
+
+	// #ifdef MP-WEIXIN
+	const cachePath = `${wx.env.USER_DATA_PATH}/shop-image-v1-${filename}`
+	const fs = uni.getFileSystemManager()
+	let loading = false
+	src.value = ''
+	// #endif
+
+	const load = () => {
+		// #ifdef MP-WEIXIN
+		if (loading) return
+		try {
+			fs.accessSync(cachePath)
+			src.value = cachePath
+			return
+		} catch (_) {
+			// 冷启动或文件已被清理时重新下载。
+		}
+
+		loading = true
+		uni.downloadFile({
+			url,
+			timeout: 5000,
+			success: (result) => {
+				if (result.statusCode !== 200 || result.tempFilePath === '') {
+					src.value = url
+					return
+				}
+				try {
+					fs.saveFileSync(result.tempFilePath, cachePath)
+					src.value = cachePath
+				} catch (_) {
+					src.value = result.tempFilePath
+				}
+			},
+			fail: () => {
+				src.value = url
+			},
+			complete: () => {
+				loading = false
+			}
+		})
+		// #endif
+	}
+
+	const onError = () => {
+		// #ifdef MP-WEIXIN
+		if (src.value === '' || src.value === url) return
+		if (src.value === cachePath) {
+			try {
+				fs.unlinkSync(cachePath)
+			} catch (_) {
+				// 文件已不存在时也可以直接回退。
+			}
+		}
+		src.value = url
+		// #endif
+	}
+
+	return { src, load, onError }
+}
+
+export const indoorCardImage = remoteImage('card-indoor.png')
+export const outdoorCardImage = remoteImage('card-outdoor.png')
+export const indoorBackgroundImage = remoteImage('bg.png')

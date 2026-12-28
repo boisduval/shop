@@ -1,7 +1,7 @@
 <template>
 	<view class="page-container">
 		<!-- 背景图层 -->
-		<image class="bg-image" src="https://gitee.com/wafaa/my-assets/raw/main/bg.png" mode="aspectFill"></image>
+		<image class="bg-image" :src="backgroundSrc" mode="aspectFill" @error="indoorBackgroundImage.onError"></image>
 
 		<!-- 头部区域 (AppHeader) -->
 		<app-header :active-step="activeStep" :selected-template="activeStep === 0 ? '' : selectedTemplateName" :steps="steps"></app-header>
@@ -41,6 +41,10 @@
 	import { DrawingResult } from '../../components/indoor-drawing/types'
 	import { templatesList } from '../../utils/templatesPreset'
 	import { generateAndSaveReport } from '../../utils/exportUtils'
+	import { indoorBackgroundImage } from '../../utils/remoteImages.uts'
+
+	const backgroundSrc = indoorBackgroundImage.src
+	indoorBackgroundImage.load()
 
 	const steps = ['绘制平面图', '选择模板', '填写表单']
 	const activeStep = ref(0)

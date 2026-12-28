@@ -14,7 +14,7 @@
 							<text class="menu-title">室内绘图</text>
 							<text class="menu-desc">绘制经营场所图</text>
 						</view>
-						<image class="card-image" src="https://gitee.com/wafaa/my-assets/raw/main/card-indoor.png" mode="aspectFit"></image>
+						<image class="card-image" :src="indoorCardSrc" mode="aspectFit" @error="indoorCardImage.onError"></image>
 					</view>
 
 					<view class="menu-card" @tap="goOutdoor">
@@ -22,7 +22,7 @@
 							<text class="menu-title">室外绘图</text>
 							<text class="menu-desc">绘制经营场所图</text>
 						</view>
-						<image class="card-image" src="https://gitee.com/wafaa/my-assets/raw/main/card-outdoor.png" mode="aspectFit"></image>
+						<image class="card-image" :src="outdoorCardSrc" mode="aspectFit" @error="outdoorCardImage.onError"></image>
 					</view>
 				</view>
 			</view>
@@ -31,6 +31,17 @@
 </template>
 
 <script setup lang="uts">
+	import { indoorCardImage, outdoorCardImage, indoorBackgroundImage } from '../../utils/remoteImages.uts'
+
+	const indoorCardSrc = indoorCardImage.src
+	const outdoorCardSrc = outdoorCardImage.src
+	indoorCardImage.load()
+	outdoorCardImage.load()
+
+	onReady(() => {
+		indoorBackgroundImage.load()
+	})
+
 	const goIndoor = () => {
 		uni.navigateTo({
 			url: '/pages/index/index'
