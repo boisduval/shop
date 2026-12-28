@@ -156,7 +156,7 @@ test('所有户型的门和墙在缩放后等厚，门长度仍随视口缩放',
 	const { getRoomVertices } = await import('../components/indoor-drawing/domain/roomLayout.ts')
 	for (const [shape, render] of Object.entries(renderers)) {
 		const vertices = shape === 'lShape'
-			? getRoomVertices(shape, { lWidth: 40, lHeight: 30, cutWidth: 15, cutHeight: 12 }, 360, 300, 4)
+			? getRoomVertices(shape, { lTop: 25, lRight: 18, cutWidth: 15, cutHeight: 12 }, 360, 300, 4)
 			: square()
 		const frame = { shape, params, scale: 4, area: 1200, vertices, points: square(), isClosed: true }
 		for (const zoom of [0.25, 1, 1.55, 2, 4]) {
@@ -222,18 +222,18 @@ test('L 型按右上缺角绘制，六条墙可吸附，预览和导出使用当
 		get: (target, key) => target[key] ?? (() => {})
 	})
 	renderLShape(ctx, 480, 380, frame, 3.5)
-	assert.deepEqual(labels, ['25m', '12m', '15m', '18m', '40m', '30m', 'S = 1020.00㎡'])
+	assert.deepEqual(labels, ['25m', '12m', '15m', '18m', 'S = 1020.00㎡'])
 	drawing.drawingParams.value.cutWidth = 12.5
 	await nextTick()
-	assert.equal(room.getFrame(480, 380).area, 1050)
+	assert.equal(room.getFrame(480, 380).area, 975)
 	const result = await new Promise(resolve => drawing.exportDrawing(resolve))
-	assert.deepEqual(result, { image: 'plan.png', calculatedArea: 1050 })
+	assert.deepEqual(result, { image: 'plan.png', calculatedArea: 975 })
 })
 
-test('L 型尺寸必须为正数，缺角不能占满整条边', async () => {
+test('L 型四条短边均为正数即可，内凹边可以长于外侧短边', async () => {
 	const { lShapeError } = await import('../components/indoor-drawing/domain/shapes.ts')
-	assert.equal(lShapeError(10, 8, 4.5, 3), '')
-	for (const values of [[0, 8, 4, 3], [10, 8, -1, 3], [10, 8, 10, 3], [10, 8, 4, 9], [10, NaN, 4, 3]]) {
+	assert.equal(lShapeError(3, 8, 4.5, 2), '')
+	for (const values of [[0, 8, 4, 3], [10, 8, -1, 3], [10, 0, 10, 3], [10, 8, 4, 0], [10, NaN, 4, 3]]) {
 		assert.ok(lShapeError(...values))
 	}
 })

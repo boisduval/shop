@@ -54,7 +54,7 @@
 		</view>
 		<view v-if="shapeType === 'lShape'" class="glass-card-form param-card">
 			<view v-for="field in lFields" :key="field.key" class="form-cell"
-				:class="field.key === 'cutHeight' ? 'form-cell-no-border' : ''">
+				:class="field.key === 'lRight' ? 'form-cell-no-border' : ''">
 				<text class="form-cell-label">{{ field.label }} (m)</text>
 				<view class="form-cell-input-wrapper">
 					<input class="form-cell-input" type="digit" :placeholder="'请输入' + field.label"
@@ -85,10 +85,10 @@
 	const emit = defineEmits(['update:modelValue'])
 
 	const lFields = [
-		{ key: 'lWidth', label: '总宽度' },
-		{ key: 'lHeight', label: '总高度' },
-		{ key: 'cutWidth', label: '缺角宽度' },
-		{ key: 'cutHeight', label: '缺角高度' }
+		{ key: 'lTop', label: '上边长' },
+		{ key: 'cutHeight', label: '缺角竖边长' },
+		{ key: 'cutWidth', label: '缺角横边长' },
+		{ key: 'lRight', label: '右边长' }
 	]
 	const editingKey = ref('')
 	const draft = ref('')
@@ -100,7 +100,7 @@
 		draft.value = e.detail.value
 		const next = { ...props.modelValue }
 		next[key] = Number(draft.value)
-		inputError = lShapeError(next['lWidth'], next['lHeight'], next['cutWidth'], next['cutHeight'])
+		inputError = lShapeError(next['lTop'], next['cutHeight'], next['cutWidth'], next['lRight'])
 		if (inputError === '') emit('update:modelValue', next)
 	}
 

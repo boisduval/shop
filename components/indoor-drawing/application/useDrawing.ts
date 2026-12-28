@@ -17,8 +17,8 @@ export function useDrawing(
 		trapBottom: 50,
 		trapH: 30,
 		trapOffset: 10,
-		lWidth: 40,
-		lHeight: 30,
+		lTop: 25,
+		lRight: 18,
 		cutWidth: 15,
 		cutHeight: 12
 	})

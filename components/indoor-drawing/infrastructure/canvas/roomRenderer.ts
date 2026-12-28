@@ -92,9 +92,10 @@ export function renderLShape(ctx: CanvasRenderingContext2D, width: number, heigh
 	ctx.font = 'bold 12px sans-serif'
 	ctx.textAlign = 'center'
 	ctx.textBaseline = 'middle'
-	for (let i = 0; i < vertices.length; i++) {
+	// 从左上角顺时针，依次标注上边、缺角竖边、缺角横边和右边。
+	for (let i = 0; i < 4; i++) {
 		const start = vertices[i]
-		const end = vertices[(i + 1) % vertices.length]
+		const end = vertices[i + 1]
 		const dx = end.x - start.x
 		const dy = end.y - start.y
 		const length = Math.abs(dx) + Math.abs(dy)

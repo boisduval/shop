@@ -2,6 +2,13 @@ import type { Record } from '../../../utils/types'
 import type { Point } from './geometry'
 import { isTrapezoid } from './shapes'
 
+function lShapeSize(params: Record<string, any>) {
+	return {
+		width: (params['lTop'] as number) + (params['cutWidth'] as number),
+		height: (params['cutHeight'] as number) + (params['lRight'] as number)
+	}
+}
+
 /**
  * 计算当前动态缩放比
  */
@@ -13,8 +20,12 @@ export function getCanvasScale(
 	padding: number
 ): number {
 	if (shapeType === 'rect' || shapeType === 'lShape') {
-		const rw = params[shapeType === 'rect' ? 'rectW' : 'lWidth'] as number
-		const rh = params[shapeType === 'rect' ? 'rectH' : 'lHeight'] as number
+		const size = shapeType === 'lShape' ? lShapeSize(params) : {
+			width: params['rectW'] as number,
+			height: params['rectH'] as number
+		}
+		const rw = size.width
+		const rh = size.height
 		if (rw <= 0 || rh <= 0) return 40.0
 		const scaleX = (canvasWidth - padding * 2) / rw
 		const scaleY = (canvasHeight - padding * 2) / rh
@@ -60,8 +71,9 @@ export function getRoomVertices(
 		vertices.push({ x: x0 + sw, y: y0 + sh } as Point)
 		vertices.push({ x: x0, y: y0 + sh } as Point)
 	} else if (shapeType === 'lShape') {
-		const left = (canvasWidth - params['lWidth'] * scale) / 2
-		const top = (canvasHeight - params['lHeight'] * scale) / 2
+		const size = lShapeSize(params)
+		const left = (canvasWidth - size.width * scale) / 2
+		const top = (canvasHeight - size.height * scale) / 2
 		const right = canvasWidth - left
 		const bottom = canvasHeight - top
 		const innerX = right - params['cutWidth'] * scale
