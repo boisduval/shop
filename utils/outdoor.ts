@@ -101,7 +101,7 @@ function intervalText(m: Marker) {
 
 function calloutMarkers(markers: Marker[]) {
 	const shops = markers.filter(m => m.kind == '附近店铺' || m.kind == '被勘验店铺')
-	return shops.concat(markers.filter(m => m.kind == '学校' && !!m.entranceDistance))
+	return shops.concat(markers.filter(m => m.kind == '学校' && (!!m.name || !!m.entranceDistance)))
 }
 
 function pointerAnchor(label: Box, marker: Point): Point {
@@ -119,7 +119,7 @@ export function dragPosition(x: number, y: number): Point {
 }
 
 function markerBox(m: Marker): Box {
-	if (m.kind == '医院' || m.kind == '学校') {
+	if (m.kind == '医院') {
 		return { x:m.x,y:m.y+(m.y>359 ? -11 : 11),w:46,h:60 }
 	}
 	return { x:m.x,y:m.y,w:30,h:30 }
@@ -136,9 +136,9 @@ export function layout(markers: Marker[], road: Segment[], allowOverlap = false)
 	}
 	for (const m of calloutMarkers(markers)) {
 		const interval = intervalText(m)
-		const w = m.kind == '学校' ? Math.min(250,12+11*interval.length)
-			: Math.min(200, Math.max(64, 12 + Math.max(12*m.name.length,11*interval.length)))
-		const h = m.kind == '被勘验店铺' ? 36 : 26
+		const maxWidth = m.kind == '学校' ? 250 : 200
+		const w = Math.min(maxWidth, Math.max(64, 12 + Math.max(12*m.name.length,11*interval.length)))
+		const h = m.kind == '被勘验店铺' || interval ? 36 : 26
 		let chosen: Box | null = null
 		let score = Infinity
 		for (const gap of [20,30,42]) {
@@ -356,16 +356,11 @@ export function renderMap(ctx: CanvasRenderingContext2D, road: Segment[], marker
 		ctx.arcTo(-w,-h,w,-h,7)
 		fillBubble()
 		ctx.restore()
-		if (m.kind == '学校') {
-			ctx.font = '11px sans-serif'
-			ctx.fillStyle = '#526782'
-			ctx.fillText(intervalText(m),b.x,b.y,b.w-12)
-			continue
-		}
 		ctx.font = 'bold 12px sans-serif'
 		ctx.fillStyle = '#1f2733'
 		const interval = intervalText(m)
-		ctx.fillText(m.name,b.x,interval ? b.y-7 : b.y,b.w-12)
+		const name = m.kind == '学校' && !m.name ? m.kind : m.name
+		ctx.fillText(name,b.x,interval ? b.y-7 : b.y,b.w-12)
 		if (!interval) continue
 		ctx.font = '11px sans-serif'
 		ctx.fillStyle = '#526782'
@@ -409,7 +404,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, road: Segment[], marker
 			ctx.fillRect(8,-3,1,9)
 		}
 		ctx.restore()
-		if (hospital || school) {
+		if (hospital) {
 			const labelY = m.y+(m.y>359 ? -1 : 1)*(focused ? 34 : 24)
 			ctx.font = 'bold 12px sans-serif'
 			ctx.fillStyle = '#1f2733'

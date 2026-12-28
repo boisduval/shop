@@ -70,7 +70,7 @@
 						:confirm-type="needsInterval ? 'next' : 'done'"
 						@input="nameInput = $event.detail.value" @confirm="confirmNameInput($event.detail.value)" />
 					<input v-show="editingInterval" class="editor-input editor-interval" type="digit" placeholder="请输入间距"
-						:value="distanceInput" :focus="intervalFocused || dialogMode == 'school'" :cursor-spacing="100" confirm-type="done"
+						:value="distanceInput" :focus="intervalFocused" :cursor-spacing="100" confirm-type="done"
 						@input="distanceInput = $event.detail.value" @confirm="confirmIntervalInput($event.detail.value)" />
 					<text v-show="editingInterval" class="small editor-unit">米</text>
 				</view>
@@ -114,7 +114,7 @@ const hint = computed(() => {
 	if (selected.value < 0) return '拖动调整位置，点选后删除'
 	if (selected.value == 0) return '双击编辑名称'
 	const marker = markers.value[selected.value]
-	if (marker.kind == '附近店铺') return '双击编辑'
+	if (marker.kind == '附近店铺' || marker.kind == '学校') return '双击编辑'
 	return ''
 })
 function switchTab(i: number) {
@@ -239,17 +239,20 @@ function choose(k: string) {
 	selected.value = -1
 	draw()
 }
-function insert(name: string, interval: string | null = null, entranceDistance?: string): boolean {
+function insert(name: string, distance?: string): boolean {
 	const next = markers.value.slice()
-	if (interval != null) {
-		if (next.some(marker => marker.kind == '附近店铺')) {
-			tip('最多添加一个附近店铺')
-			return false
-		}
-		next[0] = { ...next[0], distance:interval }
-	}
 	const candidate: Marker = { kind:kind.value,x:0,y:0,name,distance:'' }
-	if (entranceDistance != null) candidate.entranceDistance = entranceDistance
+	if (distance != null) {
+		if (candidate.kind == '学校') {
+			candidate.entranceDistance = distance
+		} else {
+			if (next.some(marker => marker.kind == '附近店铺')) {
+				tip('最多添加一个附近店铺')
+				return false
+			}
+			next[0] = { ...next[0], distance }
+		}
+	}
 	const marker = place(next,candidate,road.value)
 	if (!marker) {
 		tip('空间不足，请调整图标位置')
@@ -264,7 +267,7 @@ function insert(name: string, interval: string | null = null, entranceDistance?:
 }
 const dialogMode = ref('')
 const editingInterval = computed(() => dialogMode.value == 'interval' || dialogMode.value == 'school')
-const needsInterval = computed(() => dialogMode.value == 'name')
+const needsInterval = computed(() => dialogMode.value == 'name' || dialogMode.value == 'schoolName')
 const intervalFocused = ref(false)
 let intervalFocusTimer = 0
 let editingSegment = -1
@@ -272,6 +275,7 @@ let editingShop = -1
 const dialogTitle = computed(() => {
 	if (dialogMode.value == 'inspected') return '被勘验店铺名称'
 	if (dialogMode.value == 'interval') return '与被勘验店铺名称间距'
+	if (dialogMode.value == 'schoolName') return '学校名称'
 	if (dialogMode.value == 'school') return '进出通道口距离被核查店铺'
 	if (dialogMode.value == 'road') return '道路名称'
 	return '店铺名称'
@@ -297,46 +301,31 @@ function cancelDialog() {
 	editingShop = -1
 	editingSegment = -1
 }
-function openShop(index: number) {
+function openMarkerEditor(index: number) {
 	editingShop = index
-	nameInput.value = index < 0 ? '' : markers.value[index].name
-	distanceInput.value = index == 0 ? '' : markers.value[0].distance
-	dialogMode.value = index == 0 ? 'inspected' : 'name'
-}
-function openSchool(index: number) {
-	editingShop = index
-	distanceInput.value = index < 0 ? '' : markers.value[index].entranceDistance ?? ''
-	dialogMode.value = 'school'
+	const marker = index < 0 ? null : markers.value[index]
+	nameInput.value = marker?.name ?? ''
+	if ((marker?.kind ?? kind.value) == '学校') {
+		distanceInput.value = marker?.entranceDistance ?? ''
+		dialogMode.value = 'schoolName'
+	} else {
+		distanceInput.value = index == 0 ? '' : markers.value[0].distance
+		dialogMode.value = index == 0 ? 'inspected' : 'name'
+	}
 }
 function confirmDialog() {
 	if (!dialogMode.value) return
-	if (dialogMode.value == 'school') {
-		const value = formatDistance(distanceInput.value)
-		if (value == null) return tip('间距须 ≥ 0，最多两位小数')
-		if (editingShop < 0) {
-			if (insert('',null,value)) cancelDialog()
-			return
-		}
-		const next = markers.value.slice()
-		next[editingShop] = { ...next[editingShop], entranceDistance:value }
-		markers.value = next
-		labels = mapLabels(next,road.value)
-		cancelDialog()
-		draw()
-		return
-	}
 	const name = nameInput.value.trim()
 	if (!name) return tip('请输入'+dialogTitle.value)
 	if (needsInterval.value) {
-		nameInput.value = name
-		dialogMode.value = 'interval'
+		dialogMode.value = dialogMode.value == 'schoolName' ? 'school' : 'interval'
 		// The native input must be visible and the text keyboard must release focus first.
 		intervalFocusTimer = setTimeout(() => {
 			if (editingInterval.value) intervalFocused.value = true
 		}, 220)
 		return
 	}
-	if (dialogMode.value == 'interval') {
+	if (editingInterval.value) {
 		const value = formatDistance(distanceInput.value)
 		if (value == null) return tip('间距须 ≥ 0，最多两位小数')
 		if (editingShop < 0) {
@@ -344,7 +333,11 @@ function confirmDialog() {
 			return
 		}
 		markers.value[editingShop].name = name
-		markers.value[0].distance = value
+		if (dialogMode.value == 'school') {
+			markers.value[editingShop].entranceDistance = value
+		} else {
+			markers.value[0].distance = value
+		}
 	} else if (dialogMode.value == 'inspected') {
 		markers.value[0].name = name
 	} else if (dialogMode.value == 'road') {
@@ -355,13 +348,12 @@ function confirmDialog() {
 	draw()
 }
 function add() {
-	if (kind.value == '学校') return openSchool(-1)
-	if (kind.value != '附近店铺') {
+	if (kind.value == '医院') {
 		insert('')
 		return
 	}
-	if (markers.value.some(marker => marker.kind == '附近店铺')) return tip('最多添加一个附近店铺')
-	openShop(-1)
+	if (kind.value == '附近店铺' && markers.value.some(marker => marker.kind == '附近店铺')) return tip('最多添加一个附近店铺')
+	openMarkerEditor(-1)
 }
 function remove() {
 	const i = selected.value
@@ -434,8 +426,7 @@ function end() {
 	const now = Date.now()
 	if (target == lastTarget && now-lastTime < 350) {
 		lastTarget = ''
-		if (shop >= 0 && markers.value[shop].kind == '学校') return openSchool(shop)
-		if (shop >= 0) return openShop(shop)
+		if (shop >= 0) return openMarkerEditor(shop)
 		editingSegment = i
 		nameInput.value = road.value[i].name
 		dialogMode.value = 'road'

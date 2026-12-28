@@ -127,7 +127,7 @@ test('mixed markers have distinct positions and unobstructed shop labels', () =>
 			markers.push(marker)
 		}
 		const labels = layout(markers, road)
-		assert.equal(labels.length, 7)
+		assert.equal(labels.length, 8)
 		assert.equal(labels[0].h, 36)
 		for (const b of labels) {
 			assert.ok(b.x >= b.w/2 && b.x <= 400-b.w/2 && b.y >= b.h/2 && b.y <= 400-b.h/2)
@@ -156,18 +156,27 @@ test('map labels show the inspected interval and facility names only where appli
 		{kind:'被勘验店铺',x:85,y:115,name:'主店',distance:'30.00'},
 		{kind:'附近店铺',x:290,y:115,name:'邻店',distance:'99.00'},
 		{kind:'医院',x:85,y:290,name:'',distance:''},
-		{kind:'学校',x:290,y:290,name:'',distance:''}
+		{kind:'学校',x:290,y:290,name:'第一小学',distance:'',entranceDistance:'20.00'}
 	]
 	const calls = []
 	const ctx = new Proxy({}, { get: (_,key) => (...args) => calls.push([key,...args]) })
 	const road = makeRoad(0)
-	renderMap(ctx,road,markers,layout(markers,road),'未获取定位',-1)
+	const labels = layout(markers,road)
+	renderMap(ctx,road,markers,labels,'未获取定位',-1)
 	const text = calls.filter(c => c[0] === 'fillText')
 	const name = text.find(c => c[1] === '主店')
 	const interval = text.find(c => c[1].startsWith('与周边最近零售点间距') && c[1].includes('30.00') && c[1].endsWith('米'))
 	assert.equal(interval[2],name[2])
 	assert.ok(interval[3]>name[3])
 	assert.ok(!text.some(c => c[1].includes('99.00')))
-	for (const kind of ['医院','学校']) assert.equal(text.find(c => c[1] === kind)[3],314)
+	assert.equal(text.find(c => c[1] === '医院')[3],314)
+	const schoolLabel = labels[2]
+	assert.equal(schoolLabel.h,36)
+	assert.deepEqual(text.filter(c => c[1] === '第一小学'), [
+		['fillText','第一小学',schoolLabel.x,schoolLabel.y-7,schoolLabel.w-12]
+	])
+	assert.deepEqual(text.find(c => c[1] === '进出通道口距离被勘验店铺20.00米'),
+		['fillText','进出通道口距离被勘验店铺20.00米',schoolLabel.x,schoolLabel.y+8,schoolLabel.w-12])
+	assert.ok(!text.some(c => c[1] === '学校'))
 	assert.ok(!text.some(c => !c[1] || c[1].includes('道路')))
 })
