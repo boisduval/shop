@@ -3,8 +3,8 @@
 		<scroll-view class="content-scroll" :scroll-y="true">
 			<view class="content-inner">
 				<view class="hero">
-					<text class="hero-title">零售许可现场勘验</text>
-					<text class="hero-title">智能小助手</text>
+					<text class="hero-title">零售许可勘验</text>
+					<text class="hero-title">绘图标准化专用软件</text>
 					<text class="hero-subtitle"><text class="hero-accent">室内</text> / <text class="hero-accent">室外</text> 绘图，快速完成现场勘验</text>
 				</view>
 
