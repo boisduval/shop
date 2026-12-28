@@ -2,20 +2,19 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { renderMap, layout, mapLabels, dragPosition, makeRoad, transformRoad, place, roadAt, roadTypes, formatDistance } from '../utils/outdoor.ts'
 
-test('a reference point draws its own symbol and a name-only callout', () => {
+test('a reference point draws its own symbol and a plain name', () => {
 	const road = makeRoad(0)
 	const shop = { kind:'被勘验店铺',x:85,y:115,name:'店铺',distance:'' }
 	const point = place([shop],{ kind:'参照点',name:'公交站',distance:'' },road)
 	assert.ok(point)
 	const markers = [shop,point]
 	const labels = mapLabels(markers,road)
-	assert.equal(labels.length,2)
-	assert.equal(labels[1].h,26)
+	assert.deepEqual(labels,[])
 	const calls = []
 	const ctx = new Proxy({measureText:()=>({width:70})}, { get: (o,key) => o[key] ?? ((...args) => calls.push([key,...args])) })
 	renderMap(ctx,road,markers,labels,'',-1)
 	assert.deepEqual(calls.filter(c => c[0] === 'fillText' && c[1] === point.name),[
-		['fillText',point.name,labels[1].x,labels[1].y,labels[1].w-12]
+		['fillText',point.name,point.x,point.y+24,36]
 	])
 	assert.ok(calls.some(c => c[0] === 'moveTo' && c[1] === 0 && c[2] === -9))
 })
@@ -135,18 +134,18 @@ test('all roads have independently editable, hittable segments', () => {
 	}
 })
 
-test('mixed markers have distinct positions and unobstructed shop labels', () => {
+test('mixed markers have distinct positions and unobstructed distance callouts', () => {
 	for (const type of roadTypes.keys()) {
 		const road = makeRoad(type)
-		const markers = [{ kind:'被勘验店铺', x:85, y:115, name:'被勘验店铺', distance:'' }]
+		const markers = [{ kind:'被勘验店铺', x:85, y:115, name:'被勘验店铺', distance:'70' }]
 		for (const kind of ['医院','学校',...Array(6).fill('附近店铺')]) {
 			const marker = place(markers, { kind, name:'附近便利店', distance:'70' }, road)
 			assert.ok(marker)
 			markers.push(marker)
 		}
 		const labels = layout(markers, road)
-		assert.equal(labels.length, 8)
-		assert.equal(labels[0].h, 36)
+		assert.equal(labels.length,1)
+		assert.equal(labels[0].h,26)
 		for (const b of labels) {
 			assert.ok(b.x >= b.w/2 && b.x <= 400-b.w/2 && b.y >= b.h/2 && b.y <= 400-b.h/2)
 			for (const m of markers) {
@@ -165,11 +164,11 @@ test('the wide interval label stays near the inspected shop on the default road'
 	assert.ok(neighbor)
 	const [label] = layout([shop,neighbor],road)
 	assert.ok(Math.abs(label.x-shop.x)<30)
-	assert.equal(label.y-label.h/2-shop.y,20)
+	assert.ok(Math.abs(label.y-shop.y)-label.h/2<=44)
 	assert.deepEqual(label,before)
 })
 
-test('map labels show the inspected interval and facility names only where applicable', () => {
+test('all marker names are plain text and only distances appear in callouts', () => {
 	const markers = [
 		{kind:'被勘验店铺',x:85,y:115,name:'主店',distance:'30.00'},
 		{kind:'附近店铺',x:290,y:115,name:'邻店',distance:'99.00'},
@@ -182,19 +181,17 @@ test('map labels show the inspected interval and facility names only where appli
 	const labels = layout(markers,road)
 	renderMap(ctx,road,markers,labels,'未获取定位',-1)
 	const text = calls.filter(c => c[0] === 'fillText')
-	const name = text.find(c => c[1] === '主店')
-	const interval = text.find(c => c[1].startsWith('与周边最近零售点间距') && c[1].includes('30.00') && c[1].endsWith('米'))
-	assert.equal(interval[2],name[2])
-	assert.ok(interval[3]>name[3])
+	assert.equal(labels.length,2)
+	for (const marker of markers) {
+		const name = marker.name || marker.kind
+		assert.deepEqual(text.filter(c => c[1] === name), [['fillText',name,marker.x,marker.y+24,12*name.length]])
+	}
+	const [shopLabel,schoolLabel] = labels
+	assert.deepEqual(text.find(c => c[1] === '与周边最近零售点间距30.00米'),
+		['fillText','与周边最近零售点间距30.00米',shopLabel.x,shopLabel.y,shopLabel.w-12])
 	assert.ok(!text.some(c => c[1].includes('99.00')))
-	assert.equal(text.find(c => c[1] === '医院')[3],314)
-	const schoolLabel = labels[2]
-	assert.equal(schoolLabel.h,36)
-	assert.deepEqual(text.filter(c => c[1] === '第一小学'), [
-		['fillText','第一小学',schoolLabel.x,schoolLabel.y-7,schoolLabel.w-12]
-	])
 	assert.deepEqual(text.find(c => c[1] === '进出通道口距离被勘验店铺20.00米'),
-		['fillText','进出通道口距离被勘验店铺20.00米',schoolLabel.x,schoolLabel.y+8,schoolLabel.w-12])
+		['fillText','进出通道口距离被勘验店铺20.00米',schoolLabel.x,schoolLabel.y,schoolLabel.w-12])
 	assert.ok(!text.some(c => c[1] === '学校'))
 	assert.ok(!text.some(c => !c[1] || c[1].includes('道路')))
 })

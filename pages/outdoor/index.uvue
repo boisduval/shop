@@ -86,7 +86,7 @@
 
 <script setup lang="uts">
 import { computed, ref, getCurrentInstance } from 'vue'
-import { Marker, makeRoad, transformRoad, roadTypes, mapLabels, dragPosition, place, renderMap, roadAt, formatDistance } from '../../utils/outdoor'
+import { Marker, makeRoad, transformRoad, roadTypes, mapLabels, markerNameBox, containsPoint, dragPosition, place, renderMap, roadAt, formatDistance } from '../../utils/outdoor'
 
 const instance = getCurrentInstance()!.proxy
 const types = roadTypes
@@ -396,9 +396,14 @@ function start(e: TouchEvent) {
 			dragging = i
 		}
 	})
-	const box = labels[0]
-	if (dragging < 0 && box &&
-		Math.abs(origin.x-box.x) <= box.w/2 && Math.abs(origin.y-box.y) <= box.h/2) dragging = 0
+	if (dragging < 0) {
+		// A second tap can still land where the name was before selection moved it.
+		dragging = markers.value.findIndex((marker,i) =>
+			containsPoint(markerNameBox(marker,false),origin) ||
+			(i == selected.value && containsPoint(markerNameBox(marker,true),origin)))
+	}
+	const inspectedCallout = markers.value[0].distance ? labels[0] : null
+	if (dragging < 0 && inspectedCallout && containsPoint(inspectedCallout,origin)) dragging = 0
 	if (dragging >= 0) {
 		const marker = markers.value[dragging]
 		dragOffset = { x:marker.x-origin.x,y:marker.y-origin.y }

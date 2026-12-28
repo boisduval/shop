@@ -75,6 +75,10 @@ export function roadAt(p: Point, road: Segment[]) {
 }
 
 type Box = Point & { w: number, h: number }
+export function containsPoint(box: Box, point: Point): boolean {
+	return Math.abs(point.x-box.x) <= box.w/2 && Math.abs(point.y-box.y) <= box.h/2
+}
+
 function overlaps(a: Box, b: Box) {
 	return Math.abs(a.x-b.x)*2 < a.w+b.w+4 && Math.abs(a.y-b.y)*2 < a.h+b.h+4
 }
@@ -100,9 +104,8 @@ function intervalText(m: Marker) {
 }
 
 function calloutMarkers(markers: Marker[]) {
-	const shops = markers.filter(m => m.kind == '附近店铺' || m.kind == '被勘验店铺')
-	return shops.concat(markers.filter(m =>
-		(m.kind == '学校' && (!!m.name || !!m.entranceDistance)) || (m.kind == '参照点' && !!m.name)))
+	const inspected = markers.filter(m => m.kind == '被勘验店铺' && !!m.distance)
+	return inspected.concat(markers.filter(m => m.kind == '学校' && !!m.entranceDistance))
 }
 
 function pointerAnchor(label: Box, marker: Point): Point {
@@ -119,11 +122,20 @@ export function dragPosition(x: number, y: number): Point {
 	return { x:Math.max(16,Math.min(384,Math.round(x))), y:Math.max(16,Math.min(384,Math.round(y))) }
 }
 
+export function markerNameBox(m: Marker, focused: boolean): Box {
+	const w = Math.min(200,12*(m.name || m.kind).length)
+	const x = Math.max(w/2+3,Math.min(397-w/2,m.x))
+	const y = m.y+(m.y>359 ? -1 : 1)*(focused ? 34 : 24)
+	return { x,y,w,h:14 }
+}
+
 function markerBox(m: Marker): Box {
-	if (m.kind == '医院') {
-		return { x:m.x,y:m.y+(m.y>359 ? -11 : 11),w:46,h:60 }
-	}
-	return { x:m.x,y:m.y,w:30,h:30 }
+	const name = markerNameBox(m,true)
+	const left = Math.min(m.x-15,name.x-name.w/2)
+	const right = Math.max(m.x+15,name.x+name.w/2)
+	const top = Math.min(m.y-15,name.y-name.h/2)
+	const bottom = Math.max(m.y+15,name.y+name.h/2)
+	return { x:(left+right)/2,y:(top+bottom)/2,w:right-left,h:bottom-top }
 }
 
 // Manual positions always win. Automatic placement still prefers a clear layout.
@@ -138,11 +150,11 @@ export function layout(markers: Marker[], road: Segment[], allowOverlap = false)
 	for (const m of calloutMarkers(markers)) {
 		const interval = intervalText(m)
 		const maxWidth = m.kind == '学校' ? 250 : 200
-		const w = Math.min(maxWidth, Math.max(64, 12 + Math.max(12*m.name.length,11*interval.length)))
-		const h = m.kind == '被勘验店铺' || interval ? 36 : 26
+		const w = Math.min(maxWidth,Math.max(64,12+11*interval.length))
+		const h = 26
 		let chosen: Box | null = null
 		let score = Infinity
-		for (const gap of [20,30,42]) {
+		for (const gap of [20,30,44]) {
 			const vertical = h/2+gap
 			for (const dy of [-vertical,vertical,0]) {
 				const horizontal = w/2+gap
@@ -327,6 +339,8 @@ export function renderMap(ctx: CanvasRenderingContext2D, road: Segment[], marker
 		ctx.restore()
 	}
 
+	ctx.font = '11px sans-serif'
+	ctx.fillStyle = '#526782'
 	let index = 0
 	for (const m of calloutMarkers(markers)) {
 		const b = labels[index++]
@@ -357,15 +371,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, road: Segment[], marker
 		ctx.arcTo(-w,-h,w,-h,7)
 		fillBubble()
 		ctx.restore()
-		ctx.font = 'bold 12px sans-serif'
-		ctx.fillStyle = '#1f2733'
-		const interval = intervalText(m)
-		const name = m.kind == '学校' && !m.name ? m.kind : m.name
-		ctx.fillText(name,b.x,interval ? b.y-7 : b.y,b.w-12)
-		if (!interval) continue
-		ctx.font = '11px sans-serif'
-		ctx.fillStyle = '#526782'
-		ctx.fillText(interval,b.x,b.y+8,b.w-12)
+		ctx.fillText(intervalText(m),b.x,b.y,b.w-12)
 	}
 	function drawMarker(m: Marker, focused: boolean) {
 		ctx.save()
@@ -419,12 +425,10 @@ export function renderMap(ctx: CanvasRenderingContext2D, road: Segment[], marker
 			ctx.fill()
 		}
 		ctx.restore()
-		if (hospital) {
-			const labelY = m.y+(m.y>359 ? -1 : 1)*(focused ? 34 : 24)
-			ctx.font = 'bold 12px sans-serif'
-			ctx.fillStyle = '#1f2733'
-			ctx.fillText(m.kind,m.x,labelY)
-		}
+		const name = markerNameBox(m,focused)
+		ctx.font = 'bold 12px sans-serif'
+		ctx.fillStyle = '#1f2733'
+		ctx.fillText(m.name || m.kind,name.x,name.y,name.w)
 	}
 	markers.forEach((m,i) => {
 		if (i != selected) drawMarker(m,false)
