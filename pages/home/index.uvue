@@ -20,7 +20,7 @@
 					<view class="menu-card" @tap="goOutdoor">
 						<view class="menu-info">
 							<text class="menu-title">室外绘图</text>
-							<text class="menu-desc">绘制经营场所图</text>
+							<text class="menu-desc">绘制经营地址图</text>
 						</view>
 						<image class="card-image" :src="outdoorCardSrc" mode="aspectFit" @error="outdoorCardImage.onError"></image>
 					</view>
