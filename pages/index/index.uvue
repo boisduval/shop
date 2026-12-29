@@ -39,7 +39,7 @@
 	import { Record } from '../../utils/types'
 	import IndoorDrawing from '../../components/indoor-drawing/indoor-drawing.uvue'
 	import { DrawingResult } from '../../components/indoor-drawing/types'
-	import { templatesList } from '../../utils/templatesPreset'
+	import { templatesList, templatesPreset } from '../../utils/templatesPreset'
 	import { generateAndSaveReport } from '../../utils/exportUtils'
 	import { indoorBackgroundImage } from '../../utils/remoteImages.uts'
 
@@ -146,6 +146,13 @@
 	const instance = getCurrentInstance()!.proxy
 
 	const exportReport = () => {
+		for (const field of templatesPreset[selectedTemplateValue.value]!.fields) {
+			const value = collectedFormData.value[field.key]
+			if (value == null || value.toString().trim() === '') {
+				uni.showToast({ title: '请填写' + field.label, icon: 'none' })
+				return
+			}
+		}
 		generateAndSaveReport(
 			'exportCanvas',
 			instance,
