@@ -111,9 +111,9 @@ export function generateWallSegments(vertices: Point[]): WallSegment[] {
 const WALL_GAP = 10
 const MIN_CONTACT = 5
 
-// 在非经营区域的局部坐标中检查中心是否在室内，且没有墙穿过矩形内部。
-// 允许贴边。仅检查四角会漏掉凹形户型中伸入矩形的缺口。
-function fullyInsideRoom(vertices: Point[], center: Point, width: number, height: number, angle: number): boolean {
+// 中心须在室外，且没有墙穿过矩形内部。允许外侧贴边。
+// 仅检查四角会漏掉伸入非经营区域的房屋凸出部分。
+function fullyOutsideRoom(vertices: Point[], center: Point, width: number, height: number, angle: number): boolean {
 	const c = Math.cos(angle)
 	const s = Math.sin(angle)
 	const halfW = width / 2 - 1e-8
@@ -137,13 +137,13 @@ function fullyInsideRoom(vertices: Point[], center: Point, width: number, height
 			Math.min(a.y, b.y) >= halfH || Math.max(a.y, b.y) <= -halfH) continue
 		if (Math.abs(a.x * dy - a.y * dx) < halfW * Math.abs(dy) + halfH * Math.abs(dx)) return false
 	}
-	return inside
+	return !inside
 }
 
 // 只统计落在墙边容差带内的矩形部分，避免旋转后的外接框误触相邻墙。
 export function connectedWalls(vertices: Point[], center: Point, width: number, height: number, angle: number, zoom: number): WallSegment[] {
 	const result: WallSegment[] = []
-	if (!fullyInsideRoom(vertices, center, width, height, angle)) return result
+	if (!fullyOutsideRoom(vertices, center, width, height, angle)) return result
 	const gap = WALL_GAP / zoom
 	const minLength = MIN_CONTACT / zoom
 	for (const wall of generateWallSegments(vertices)) {
