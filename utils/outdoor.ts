@@ -98,13 +98,17 @@ function roadClearance(b: Box, s: Segment) {
 
 const compass = { x:76,y:42,w:140,h:72 }
 
-function intervalText(m: Marker) {
-	if (m.kind == '学校' && m.entranceDistance) return '进出通道口距离被勘验店铺'+m.entranceDistance+'米'
-	return m.kind == '被勘验店铺' && m.distance ? '与周边最近零售点间距'+m.distance+'米' : ''
+export function nearbyDistance(markers: Marker[]): string {
+	return markers.find(m => m.kind == '附近店铺')?.distance ?? ''
 }
 
-function calloutMarkers(markers: Marker[]) {
-	const inspected = markers.filter(m => m.kind == '被勘验店铺' && !!m.distance)
+function intervalText(m: Marker, interval: string) {
+	if (m.kind == '学校' && m.entranceDistance) return '进出通道口距离被勘验店铺'+m.entranceDistance+'米'
+	return m.kind == '被勘验店铺' && interval ? '与周边最近零售点间距'+interval+'米' : ''
+}
+
+function calloutMarkers(markers: Marker[], interval: string) {
+	const inspected = markers.filter(m => m.kind == '被勘验店铺' && !!interval)
 	return inspected.concat(markers.filter(m => m.kind == '学校' && !!m.entranceDistance))
 }
 
@@ -139,7 +143,7 @@ function markerBox(m: Marker): Box {
 }
 
 // Manual positions always win. Automatic placement still prefers a clear layout.
-export function layout(markers: Marker[], road: Segment[], allowOverlap = false) {
+export function layout(markers: Marker[], road: Segment[], allowOverlap = false, shopDistance = nearbyDistance(markers)) {
 	const occupied: Box[] = [compass]
 	const labels: Box[] = []
 	for (const m of markers) {
@@ -147,8 +151,8 @@ export function layout(markers: Marker[], road: Segment[], allowOverlap = false)
 		if (!allowOverlap && occupied.some(b => overlaps(b,box))) return null
 		occupied.push(box)
 	}
-	for (const m of calloutMarkers(markers)) {
-		const interval = intervalText(m)
+	for (const m of calloutMarkers(markers,shopDistance)) {
+		const interval = intervalText(m,shopDistance)
 		const maxWidth = m.kind == '学校' ? 250 : 200
 		const w = Math.min(maxWidth,Math.max(64,12+11*interval.length))
 		const h = 26
@@ -194,10 +198,12 @@ export function mapLabels(markers: Marker[], road: Segment[]) {
 }
 
 export function place(markers: Marker[], marker: Marker, road: Segment[]) {
-	const existing = layout(markers,road)
-	const occupied = [compass,...markers.map(markerBox),...(existing ?? mapLabels(markers,road))]
+	// Reserve the inspected shop's callout before choosing the nearby shop's position.
+	const shopDistance = marker.kind == '附近店铺' ? marker.distance : nearbyDistance(markers)
+	const existing = layout(markers,road,false,shopDistance)
+	const occupied = [compass,...markers.map(markerBox),...(existing ?? layout(markers,road,true,shopDistance)!)]
 	const inspected = markers.find(item => item.kind == '被勘验店铺')
-	const inspectedLabel = marker.kind == '附近店铺' && inspected ? existing?.[0] : null
+	const inspectedLabel = marker.kind == '附近店铺' && shopDistance && inspected ? existing?.[0] : null
 	const initialAnchor = inspectedLabel && inspected ? pointerAnchor(inspectedLabel,inspected) : null
 	let fallback: Marker | null = null
 	for (const allowRoad of [false,true]) {
@@ -342,7 +348,8 @@ export function renderMap(ctx: CanvasRenderingContext2D, road: Segment[], marker
 	ctx.font = '11px sans-serif'
 	ctx.fillStyle = '#526782'
 	let index = 0
-	for (const m of calloutMarkers(markers)) {
+	const shopDistance = nearbyDistance(markers)
+	for (const m of calloutMarkers(markers,shopDistance)) {
 		const b = labels[index++]
 		if (!b) continue
 		// Draw the pointer on the bottom edge in local coordinates.
@@ -371,7 +378,7 @@ export function renderMap(ctx: CanvasRenderingContext2D, road: Segment[], marker
 		ctx.arcTo(-w,-h,w,-h,7)
 		fillBubble()
 		ctx.restore()
-		ctx.fillText(intervalText(m),b.x,b.y,b.w-12)
+		ctx.fillText(intervalText(m,shopDistance),b.x,b.y,b.w-12)
 	}
 	function drawMarker(m: Marker, focused: boolean) {
 		ctx.save()

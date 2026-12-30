@@ -86,7 +86,7 @@
 
 <script setup lang="uts">
 import { computed, ref, getCurrentInstance } from 'vue'
-import { Marker, makeRoad, transformRoad, roadTypes, mapLabels, markerNameBox, containsPoint, dragPosition, place, renderMap, roadAt, formatDistance } from '../../utils/outdoor'
+import { Marker, makeRoad, transformRoad, roadTypes, nearbyDistance, mapLabels, markerNameBox, containsPoint, dragPosition, place, renderMap, roadAt, formatDistance } from '../../utils/outdoor'
 
 const instance = getCurrentInstance()!.proxy
 const types = roadTypes
@@ -253,7 +253,7 @@ function insert(name: string, distance?: string): boolean {
 				tip('最多添加一个附近店铺')
 				return false
 			}
-			next[0] = { ...next[0], distance }
+			candidate.distance = distance
 		}
 	}
 	const marker = place(next,candidate,road.value)
@@ -316,7 +316,7 @@ function openMarkerEditor(index: number) {
 	} else if (markerKind == '参照点') {
 		dialogMode.value = 'reference'
 	} else {
-		distanceInput.value = index == 0 ? '' : markers.value[0].distance
+		distanceInput.value = marker?.distance ?? ''
 		dialogMode.value = index == 0 ? 'inspected' : 'name'
 	}
 }
@@ -343,7 +343,7 @@ function confirmDialog() {
 		if (dialogMode.value == 'school') {
 			markers.value[editingShop].entranceDistance = value
 		} else {
-			markers.value[0].distance = value
+			markers.value[editingShop].distance = value
 		}
 	} else if (dialogMode.value == 'inspected' || dialogMode.value == 'reference') {
 		if (editingShop < 0) {
@@ -402,7 +402,7 @@ function start(e: TouchEvent) {
 			containsPoint(markerNameBox(marker,false),origin) ||
 			(i == selected.value && containsPoint(markerNameBox(marker,true),origin)))
 	}
-	const inspectedCallout = markers.value[0].distance ? labels[0] : null
+	const inspectedCallout = nearbyDistance(markers.value) ? labels[0] : null
 	if (dragging < 0 && inspectedCallout && containsPoint(inspectedCallout,origin)) dragging = 0
 	if (dragging >= 0) {
 		const marker = markers.value[dragging]

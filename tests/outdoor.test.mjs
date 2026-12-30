@@ -21,10 +21,10 @@ test('a reference point draws its own symbol and a plain name', () => {
 
 test('dragging across markers and the compass keeps callouts and allows new markers', () => {
 	const road = makeRoad(0)
-	const shop = { kind:'被勘验店铺',x:76,y:42,name:'店铺',distance:'30.00' }
+	const shop = { kind:'被勘验店铺',x:76,y:42,name:'店铺',distance:'' }
 	for (const x of [40,65,76,87,120,200]) {
 		const school = { kind:'学校',...dragPosition(x,42),name:'',distance:'',entranceDistance:'20.00' }
-		const markers = [shop,school]
+		const markers = [shop,school,{kind:'附近店铺',x:290,y:290,name:'邻店',distance:'30.00'}]
 		const labels = mapLabels(markers,road)
 		assert.equal(labels.length,2)
 		assert.equal(school.x,x)
@@ -137,9 +137,9 @@ test('all roads have independently editable, hittable segments', () => {
 test('mixed markers have distinct positions and unobstructed distance callouts', () => {
 	for (const type of roadTypes.keys()) {
 		const road = makeRoad(type)
-		const markers = [{ kind:'被勘验店铺', x:85, y:115, name:'被勘验店铺', distance:'70' }]
-		for (const kind of ['医院','学校',...Array(6).fill('附近店铺')]) {
-			const marker = place(markers, { kind, name:'附近便利店', distance:'70' }, road)
+		const markers = [{ kind:'被勘验店铺', x:85, y:115, name:'被勘验店铺', distance:'' }]
+		for (const kind of ['附近店铺','医院','学校',...Array(5).fill('参照点')]) {
+			const marker = place(markers, { kind, name:'附近便利店', distance:kind === '附近店铺' ? '70' : '' }, road)
 			assert.ok(marker)
 			markers.push(marker)
 		}
@@ -158,20 +158,20 @@ test('mixed markers have distinct positions and unobstructed distance callouts',
 
 test('the wide interval label stays near the inspected shop on the default road', () => {
 	const road = transformRoad(makeRoad(0),0,false,false)
-	const shop = { kind:'被勘验店铺',x:85,y:115,name:'被勘验店铺',distance:'30.00' }
-	const [before] = layout([shop],road)
-	const neighbor = place([shop],{ kind:'附近店铺',x:0,y:0,name:'附近便利店',distance:'' },road)
+	const shop = { kind:'被勘验店铺',x:85,y:115,name:'被勘验店铺',distance:'' }
+	assert.deepEqual(layout([shop],road),[])
+	const neighbor = place([shop],{ kind:'附近店铺',x:0,y:0,name:'附近便利店',distance:'30.00' },road)
 	assert.ok(neighbor)
 	const [label] = layout([shop,neighbor],road)
 	assert.ok(Math.abs(label.x-shop.x)<30)
 	assert.ok(Math.abs(label.y-shop.y)-label.h/2<=44)
-	assert.deepEqual(label,before)
+	assert.deepEqual(label,layout([shop,{...neighbor,x:310,y:310}],road)[0])
 })
 
 test('all marker names are plain text and only distances appear in callouts', () => {
 	const markers = [
-		{kind:'被勘验店铺',x:85,y:115,name:'主店',distance:'30.00'},
-		{kind:'附近店铺',x:290,y:115,name:'邻店',distance:'99.00'},
+		{kind:'被勘验店铺',x:85,y:115,name:'主店',distance:'99.00'},
+		{kind:'附近店铺',x:290,y:115,name:'邻店',distance:'30.00'},
 		{kind:'医院',x:85,y:290,name:'',distance:''},
 		{kind:'学校',x:290,y:290,name:'第一小学',distance:'',entranceDistance:'20.00'}
 	]
@@ -194,4 +194,28 @@ test('all marker names are plain text and only distances appear in callouts', ()
 		['fillText','进出通道口距离被勘验店铺20.00米',schoolLabel.x,schoolLabel.y,schoolLabel.w-12])
 	assert.ok(!text.some(c => c[1] === '学校'))
 	assert.ok(!text.some(c => !c[1] || c[1].includes('道路')))
+})
+
+test('removing a nearby shop clears only its interval and a new shop uses its own distance', () => {
+	const road = makeRoad(0)
+	const markers = [
+		{kind:'被勘验店铺',x:85,y:115,name:'主店',distance:''},
+		{kind:'学校',x:290,y:290,name:'小学',distance:'',entranceDistance:'20.00'}
+	]
+	function distances() {
+		const text = []
+		const ctx = new Proxy({}, { get: (_,key) => key === 'fillText' ? value => text.push(value) : () => {} })
+		renderMap(ctx,road,markers,mapLabels(markers,road),'',-1)
+		return text.filter(value => value.endsWith('米'))
+	}
+	const school = '进出通道口距离被勘验店铺20.00米'
+	markers.push(place(markers,{kind:'附近店铺',name:'甲店',distance:'30.00'},road))
+	assert.deepEqual(distances(),['与周边最近零售点间距30.00米',school])
+	markers[2].distance = '35.00'
+	assert.deepEqual(distances(),['与周边最近零售点间距35.00米',school])
+	markers.splice(2,1)
+	assert.equal(mapLabels(markers,road).length,1)
+	assert.deepEqual(distances(),[school])
+	markers.push(place(markers,{kind:'附近店铺',name:'乙店',distance:'12.50'},road))
+	assert.deepEqual(distances(),['与周边最近零售点间距12.50米',school])
 })
