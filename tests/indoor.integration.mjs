@@ -39,7 +39,7 @@ test('标准和自由画布在闭合后绘制整条斜线墙，移走、删除�
 			renderScene(ctx, props, state, { zoom: 2, panX: 0, panY: 0 })
 			return calls.findIndex(call => call[0] === 'clip')
 		}
-		state.objects.nonOperating = { x: 100, y: -34, scale: 1, scaleY: 2, angle: 0 }
+		state.objects.nonOperating = { x: 100, y: -32.5, scale: 1, scaleY: 2, angle: 0 }
 		const clip = draw()
 		assert.ok(clip > 0)
 		assert.deepEqual(calls[clip - 3], ['rect', 0, -3, 200, 6])
@@ -53,7 +53,7 @@ test('标准和自由画布在闭合后绘制整条斜线墙，移走、删除�
 		assert.equal(draw(), -1)
 		state.objects.nonOperating.y = 34
 		assert.equal(draw(), -1)
-		state.objects.nonOperating.y = -60
+		state.objects.nonOperating.y = -33
 		assert.equal(draw(), -1)
 		state.objects.nonOperating = null
 		assert.equal(draw(), -1)

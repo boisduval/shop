@@ -15,10 +15,10 @@ test('非经营区域仅在完全室外时关联墙边，允许外侧贴墙和�
 	assert.deepEqual(walls(179.99, 60), [])
 	assert.deepEqual(walls(140, 15), [])
 	assert.deepEqual(walls(180, -15), [])
-	assert.deepEqual(walls(190, 60), [1])
-	assert.deepEqual(walls(191, 60), [])
-	assert.deepEqual(walls(185, 60, 2), [1])
-	assert.deepEqual(walls(186, 60, 2), [])
+	assert.deepEqual(walls(185, 60), [1])
+	assert.deepEqual(walls(185.01, 60), [])
+	assert.deepEqual(walls(182.5, 60, 2), [1])
+	assert.deepEqual(walls(182.51, 60, 2), [])
 	assert.deepEqual(walls(-20, 60), [3])
 })
 
@@ -32,10 +32,10 @@ test('旋转后的真实轮廓决定接触长度，支持斜墙', () => {
 	const room = [{x: 0, y: 0}, {x: 160, y: 0}, {x: 160, y: 120}, {x: 0, y: 120}]
 	const diamond = y => connectedWalls(room, {x: 80, y}, 40, 40, Math.PI / 4, 1)
 	assert.equal(diamond(-28).length, 0)
-	assert.equal(diamond(-38).length, 0)
-	assert.equal(diamond(-34).length, 1)
+	assert.equal(diamond(-33).length, 0)
+	assert.equal(diamond(-30).length, 1)
 	const triangle = [{x: 0, y: 0}, {x: 100, y: 100}, {x: 0, y: 100}]
-	assert.deepEqual(connectedWalls(triangle, {x: 60, y: 40}, 40, 10, Math.PI / 4, 1),
+	assert.deepEqual(connectedWalls(triangle, {x: 56, y: 44}, 40, 10, Math.PI / 4, 1),
 		[generateWallSegments(triangle)[0]])
 })
 

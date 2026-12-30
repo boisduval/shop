@@ -108,7 +108,7 @@ export function generateWallSegments(vertices: Point[]): WallSegment[] {
 	return segments
 }
 
-const WALL_GAP = 10
+const WALL_GAP = 5
 const MIN_CONTACT = 5
 
 // 中心须在室外，且没有墙穿过矩形内部。允许外侧贴边。
