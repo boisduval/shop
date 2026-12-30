@@ -24,6 +24,39 @@ const { useFreeDrawing } = await import('../components/indoor-drawing/applicatio
 
 const square = () => [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 200 }, { x: 0, y: 200 }]
 
+test('仓库贴顶边靠右，避开 L 型缺角和梯形内收的右墙', () => {
+	for (const [shapeType, vertices, right] of [
+		['rect', square(), 200],
+		['lShape', [{ x: 0, y: 0 }, { x: 80, y: 0 }, { x: 80, y: 90 }, { x: 200, y: 90 }, ...square().slice(2)], 80],
+		['trap', [ ...square().slice(0, 2), { x: 100, y: 200 }, { x: 0, y: 200 } ], 185],
+		['free', square().reverse(), 200]
+	]) {
+		const state = createDrawingState()
+		const service = createObjectService(state, { shapeType, vertices }, () => {})
+		service.initialize()
+		assert.deepEqual(state.objects.warehouse, { x: right - 22.5, y: 15, angle: 0, scale: 1 })
+		state.objects.warehouse.x = 25
+		service.initialize()
+		assert.equal(state.objects.warehouse.x, 25)
+		service.handleAddWarehouse()
+		assert.equal(state.objects.warehouse.x, right - 22.5)
+	}
+})
+
+test('首次初始化和重新闭合时烟柜位于大门右上方，移动门后不跟随', () => {
+	const state = createDrawingState()
+	const service = createObjectService(state, { vertices: square() }, () => {})
+	service.initialize()
+	const { doors, cabinet } = state.objects
+	assert.deepEqual([cabinet.x, cabinet.y], [97.5, 180])
+	doors[0].x += 30
+	service.initialize()
+	assert.equal(state.objects.cabinet.x, 97.5)
+	service.onClosureChange(false)
+	service.onClosureChange(true)
+	assert.deepEqual([state.objects.cabinet.x, state.objects.cabinet.y], [97.5, 180])
+})
+
 test('标准和自由画布在闭合后绘制整条斜线墙，移走、删除后恢复', async () => {
 	const { renderScene } = await import('../components/indoor-drawing/infrastructure/canvas/renderer.ts')
 	const state = createDrawingState()

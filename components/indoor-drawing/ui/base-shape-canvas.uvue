@@ -128,12 +128,14 @@
 				// 画布节点已就绪，初始化只等待当前任务结束，不依赖其他组件的更新队列。
 				setTimeout(() => {
 					if (version !== revision) return
-					initialize()
+					if (props.freeViewport) initialize()
 					draw()
 					if (!props.freeViewport) {
-						// draw() 已按真实尺寸更新顶点，等顶点传回后再回焦，保证与按钮回焦用同一组数据
+						// 等实际画布尺寸对应的顶点传回，再按大门位置初始化烟柜并回焦。
 						setTimeout(() => {
-							if (version === revision) focusContent()
+							if (version !== revision) return
+							initialize()
+							focusContent()
 						}, 0)
 					}
 				}, 0)
