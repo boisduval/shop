@@ -8,27 +8,33 @@ import test from 'node:test'
 import { getTrapezoidPreset, isTrapezoid } from '../components/indoor-drawing/domain/shapes.ts'
 import { controlBounds, createNextShelf } from '../components/indoor-drawing/domain/objects.ts'
 
-test('非经营区域允许小间隙、轻微越界，排除仅靠近墙角的情况', () => {
+test('非经营区域仅在完全室内时关联墙边，允许内侧贴墙和小间隙', () => {
 	const room = [{x: 0, y: 0}, {x: 160, y: 0}, {x: 160, y: 120}, {x: 0, y: 120}]
 	const walls = (x, y, zoom = 1) => connectedWalls(room, {x, y}, 40, 30, 0, zoom).map(w => room.indexOf(w.p1))
-	assert.deepEqual(walls(190, 60), [1])
-	assert.deepEqual(walls(191, 60), [])
-	assert.deepEqual(walls(177, 60), [1])
-	assert.deepEqual(walls(185, 60, 2), [1])
-	assert.deepEqual(walls(186, 60, 2), [])
-	assert.deepEqual(walls(180, -15), [])
-	assert.deepEqual(walls(176, -11), [])
-	assert.deepEqual(walls(175, -10), [0, 1])
-	assert.deepEqual(walls(-20, 60), [3])
+	assert.deepEqual(walls(180, 60), [])
+	assert.deepEqual(walls(140.01, 15), [])
+	assert.deepEqual(walls(140, 15), [0, 1])
+	assert.deepEqual(walls(130, 60), [1])
+	assert.deepEqual(walls(129, 60), [])
+	assert.deepEqual(walls(135, 60, 2), [1])
+	assert.deepEqual(walls(134, 60, 2), [])
+	assert.deepEqual(walls(20, 60), [3])
+})
+
+test('四角和中心都在室内但跨过凹口时不关联任何墙边', () => {
+	const room = [[0,0],[30,0],[30,25],[40,25],[40,0],[100,0],[100,100],[0,100]].map(([x,y]) => ({x,y}))
+	assert.deepEqual(connectedWalls(room, {x: 50, y: 20}, 80, 40, 0, 1), [])
+	assert.ok(connectedWalls(room, {x: 50, y: 45}, 80, 40, 0, 1).length > 0)
 })
 
 test('旋转后的真实轮廓决定接触长度，支持斜墙', () => {
 	const room = [{x: 0, y: 0}, {x: 160, y: 0}, {x: 160, y: 120}, {x: 0, y: 120}]
 	const diamond = y => connectedWalls(room, {x: 80, y}, 40, 40, Math.PI / 4, 1)
-	assert.equal(diamond(-38).length, 0)
-	assert.equal(diamond(-34).length, 1)
+	assert.equal(diamond(28).length, 0)
+	assert.equal(diamond(38).length, 0)
+	assert.equal(diamond(34).length, 1)
 	const triangle = [{x: 0, y: 0}, {x: 100, y: 100}, {x: 0, y: 100}]
-	assert.deepEqual(connectedWalls(triangle, {x: 60, y: 40}, 40, 10, Math.PI / 4, 1),
+	assert.deepEqual(connectedWalls(triangle, {x: 40, y: 60}, 40, 10, Math.PI / 4, 1),
 		[generateWallSegments(triangle)[0]])
 })
 

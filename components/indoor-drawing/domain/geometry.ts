@@ -111,9 +111,39 @@ export function generateWallSegments(vertices: Point[]): WallSegment[] {
 const WALL_GAP = 10
 const MIN_CONTACT = 5
 
+// 在非经营区域的局部坐标中检查中心是否在室内，且没有墙穿过矩形内部。
+// 允许贴边。仅检查四角会漏掉凹形户型中伸入矩形的缺口。
+function fullyInsideRoom(vertices: Point[], center: Point, width: number, height: number, angle: number): boolean {
+	const c = Math.cos(angle)
+	const s = Math.sin(angle)
+	const halfW = width / 2 - 1e-8
+	const halfH = height / 2 - 1e-8
+	if (vertices.length < 3 || halfW <= 0 || halfH <= 0) return false
+	const local = vertices.map(p => {
+		const x = p.x - center.x
+		const y = p.y - center.y
+		return { x: x * c + y * s, y: y * c - x * s }
+	})
+	let inside = false
+	for (let i = 0; i < local.length; i++) {
+		const a = local[i]
+		const b = local[(i + 1) % local.length]
+		const dx = b.x - a.x
+		const dy = b.y - a.y
+		if ((a.y > 0) !== (b.y > 0) && a.x - a.y * dx / dy > 0) inside = !inside
+
+		// 分离轴检测：矩形的两个轴和墙段法线。
+		if (Math.min(a.x, b.x) >= halfW || Math.max(a.x, b.x) <= -halfW ||
+			Math.min(a.y, b.y) >= halfH || Math.max(a.y, b.y) <= -halfH) continue
+		if (Math.abs(a.x * dy - a.y * dx) < halfW * Math.abs(dy) + halfH * Math.abs(dx)) return false
+	}
+	return inside
+}
+
 // 只统计落在墙边容差带内的矩形部分，避免旋转后的外接框误触相邻墙。
 export function connectedWalls(vertices: Point[], center: Point, width: number, height: number, angle: number, zoom: number): WallSegment[] {
 	const result: WallSegment[] = []
+	if (!fullyInsideRoom(vertices, center, width, height, angle)) return result
 	const gap = WALL_GAP / zoom
 	const minLength = MIN_CONTACT / zoom
 	for (const wall of generateWallSegments(vertices)) {
